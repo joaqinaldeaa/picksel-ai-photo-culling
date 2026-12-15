@@ -9,6 +9,28 @@ export type GroupKey = "all" | "bagus" | DefectCategory;
 export type DecisionStatus = "keep" | "reject" | "undecided";
 export type CompositionMode = "center" | "thirds" | "free";
 export type EngineMode = "browser" | "fastapi";
+export type ColorLabel = "none" | "red" | "yellow" | "green" | "blue" | "purple";
+export type ShootPreset =
+  | "custom"
+  | "wedding"
+  | "portrait"
+  | "event_lowlight"
+  | "sports"
+  | "architecture";
+export type CullingMode = "automated" | "assisted";
+export type StrictnessLevel = "lenient" | "balanced" | "strict";
+export type SortMode = "filename" | "time" | "sharpness" | "score" | "stars" | "cluster";
+
+export interface FaceBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  blinkScore: number;
+  smileScore: number;
+  eyesClosed: boolean;
+  eyeSharpness: number;
+}
 
 export interface ThresholdSettings {
   blur: number;
@@ -21,6 +43,10 @@ export interface ThresholdSettings {
 export interface SessionSettings {
   thresholds: ThresholdSettings;
   compositionMode: CompositionMode;
+  shootPreset?: ShootPreset;
+  cullingMode?: CullingMode;
+  strictness?: StrictnessLevel;
+  duplicateThreshold?: number;
 }
 
 export interface SessionRecord {
@@ -33,11 +59,14 @@ export interface SessionRecord {
   processedPhotos: number;
   errorMessage: string | null;
   engine?: EngineMode;
+  usesFolderHandles?: boolean;
 }
 
 export interface PhotoDecision {
   status: DecisionStatus;
   overriddenCategory: Exclude<GroupKey, "all"> | null;
+  starRating?: number;
+  colorLabel?: ColorLabel;
   updatedAt?: string | null;
 }
 
@@ -49,6 +78,15 @@ export interface PhotoCardItem {
   height: number;
   fileSize?: number;
   exifSummary?: string;
+  capturedAt?: string | null;
+  dhash?: string | null;
+  clusterId?: string | null;
+  clusterSize?: number;
+  isClusterPick?: boolean;
+  qualityScore?: number;
+  faces?: FaceBox[];
+  eyesClosed?: boolean;
+  analysisError?: string | null;
   hasThumb: boolean;
   thumbUrl: string | null;
   probabilities: Partial<Record<DefectCategory, number>>;
@@ -76,6 +114,12 @@ export interface GroupCountsResponse {
   analyzed: number;
   groups: Record<GroupKey, number>;
   decisions: Record<DecisionStatus, number>;
+  extras?: {
+    clustersCount: number;
+    duplicatesCount: number;
+    eyesClosedCount: number;
+    starredCount: number;
+  };
 }
 
 export interface PaginatedPhotosResponse {
@@ -132,7 +176,78 @@ export const DEFAULT_THRESHOLDS: ThresholdSettings = {
 export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
   thresholds: { ...DEFAULT_THRESHOLDS },
   compositionMode: "center",
+  shootPreset: "wedding",
+  cullingMode: "automated",
+  strictness: "balanced",
+  duplicateThreshold: 10,
 };
+
+export interface ShootPresetConfig {
+  id: ShootPreset;
+  label: string;
+  shortDesc: string;
+  compositionMode: CompositionMode;
+  duplicateThreshold: number;
+  thresholds: ThresholdSettings;
+}
+
+export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetConfig> = {
+  wedding: {
+    id: "wedding",
+    label: "Wedding & Resepsi",
+    shortDesc: "Ketat pada mata tertutup & burst pose; longgar pada komposisi kreatif.",
+    compositionMode: "free",
+    duplicateThreshold: 11,
+    thresholds: { blur: 0.48, off_center: 0.65, poor_quality: 0.55, overexposed: 0.45, underexposed: 0.55 },
+  },
+  portrait: {
+    id: "portrait",
+    label: "Portrait & Studio",
+    shortDesc: "Prioritas fokus mata 1:1, highlight kulit, dan Rule of Thirds.",
+    compositionMode: "thirds",
+    duplicateThreshold: 10,
+    thresholds: { blur: 0.45, off_center: 0.52, poor_quality: 0.50, overexposed: 0.45, underexposed: 0.52 },
+  },
+  event_lowlight: {
+    id: "event_lowlight",
+    label: "Event & Low-Light",
+    shortDesc: "Toleransi ISO tinggi & shadow panggung agar foto konser/malam tidak ditolak.",
+    compositionMode: "free",
+    duplicateThreshold: 10,
+    thresholds: { blur: 0.52, off_center: 0.70, poor_quality: 0.68, overexposed: 0.55, underexposed: 0.72 },
+  },
+  sports: {
+    id: "sports",
+    label: "Sports & Action",
+    shortDesc: "Pengelompokan burst ketat untuk memilih 1 frame paling tajam dari tembakan cepat.",
+    compositionMode: "free",
+    duplicateThreshold: 13,
+    thresholds: { blur: 0.42, off_center: 0.70, poor_quality: 0.60, overexposed: 0.52, underexposed: 0.60 },
+  },
+  architecture: {
+    id: "architecture",
+    label: "Arsitektur & Katalog",
+    shortDesc: "Ketat pada ketajaman penuh, eksposur merata, dan keseimbangan pusat.",
+    compositionMode: "center",
+    duplicateThreshold: 9,
+    thresholds: { blur: 0.45, off_center: 0.48, poor_quality: 0.45, overexposed: 0.45, underexposed: 0.48 },
+  },
+};
+
+export function applyStrictnessOffset(
+  base: ThresholdSettings,
+  strictness: StrictnessLevel
+): ThresholdSettings {
+  const delta = strictness === "strict" ? -0.08 : strictness === "lenient" ? 0.08 : 0;
+  const clamp = (v: number) => Math.max(0.15, Math.min(0.88, Number((v + delta).toFixed(2))));
+  return {
+    blur: clamp(base.blur),
+    off_center: clamp(base.off_center),
+    poor_quality: clamp(base.poor_quality),
+    overexposed: clamp(base.overexposed),
+    underexposed: clamp(base.underexposed),
+  };
+}
 
 export const DEFECT_CATEGORIES: DefectCategory[] = [
   "blur",
@@ -162,6 +277,14 @@ export const GROUP_LABELS: Record<GroupKey, string> = {
   underexposed: "Underexposed",
 };
 
+export const COLOR_LABELS: Array<{ id: ColorLabel; name: string; hex: string; key: string }> = [
+  { id: "red", name: "Merah", hex: "#D94B4B", key: "6" },
+  { id: "yellow", name: "Kuning", hex: "#D9A14A", key: "7" },
+  { id: "green", name: "Hijau", hex: "#3D8B68", key: "8" },
+  { id: "blue", name: "Biru", hex: "#4D88B8", key: "9" },
+  { id: "purple", name: "Ungu", hex: "#9E78B8", key: "0" },
+];
+
 export const CATEGORY_TEXT_COLORS: Record<string, string> = {
   bagus: "text-[#6CC39B]",
   blur: "text-[#D9A14A]",
@@ -170,14 +293,5 @@ export const CATEGORY_TEXT_COLORS: Record<string, string> = {
   overexposed: "text-[#E05A34]",
   underexposed: "text-[#9A95B8]",
   pending: "text-[#8E8880]",
-};
-
-export const CATEGORY_BADGE_STYLES: Record<string, string> = {
-  bagus: "bg-[#1D7A56]/15 text-[#6CC39B] border-[#1D7A56]/40",
-  blur: "bg-[#C4821E]/15 text-[#D9A14A] border-[#C4821E]/40",
-  off_center: "bg-[#4A7C91]/15 text-[#8EB8C9] border-[#4A7C91]/40",
-  poor_quality: "bg-[#8A5A7E]/15 text-[#C594B8] border-[#8A5A7E]/40",
-  overexposed: "bg-[#D94B26]/15 text-[#E05A34] border-[#D94B26]/40",
-  underexposed: "bg-[#5B567A]/20 text-[#A7A2C8] border-[#5B567A]/40",
-  pending: "bg-[#262421] text-[#8E8880] border-[#383530]",
+  error: "text-[#E05A34]",
 };

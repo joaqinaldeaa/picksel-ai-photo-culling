@@ -1,0 +1,26 @@
+model_name,class,ui_label,precision,recall,f1,accuracy,support
+baseline_rule,blur,Blur,0.9245,0.5698,0.705,0.8605,86
+baseline_rule,off_center,Tidak Center,0.7941,1.0,0.8852,0.9524,54
+baseline_rule,poor_quality,Kualitas Buruk,0.3636,0.0519,0.0909,0.7279,77
+baseline_rule,overexposed,Overexposed,0.8478,1.0,0.9176,0.9762,39
+baseline_rule,underexposed,Underexposed,0.8723,1.0,0.9318,0.9592,82
+hist_gradient_boosting,blur,Blur,0.9524,0.9302,0.9412,0.966,86
+hist_gradient_boosting,off_center,Tidak Center,1.0,1.0,1.0,1.0,54
+hist_gradient_boosting,poor_quality,Kualitas Buruk,0.6164,0.5844,0.6,0.7959,77
+hist_gradient_boosting,overexposed,Overexposed,0.907,1.0,0.9512,0.9864,39
+hist_gradient_boosting,underexposed,Underexposed,1.0,0.9756,0.9877,0.9932,82
+logistic_regression,blur,Blur,0.8132,0.8605,0.8362,0.9014,86
+logistic_regression,off_center,Tidak Center,0.871,1.0,0.931,0.9728,54
+logistic_regression,poor_quality,Kualitas Buruk,0.6019,0.8052,0.6889,0.8095,77
+logistic_regression,overexposed,Overexposed,0.8298,1.0,0.907,0.9728,39
+logistic_regression,underexposed,Underexposed,0.9524,0.9756,0.9639,0.9796,82
+random_forest,blur,Blur,0.939,0.8953,0.9167,0.9524,86
+random_forest,off_center,Tidak Center,1.0,1.0,1.0,1.0,54
+random_forest,poor_quality,Kualitas Buruk,0.6301,0.5974,0.6133,0.8027,77
+random_forest,overexposed,Overexposed,0.907,1.0,0.9512,0.9864,39
+random_forest,underexposed,Underexposed,1.0,0.9512,0.975,0.9864,82
+svm_rbf,blur,Blur,0.8696,0.6977,0.7742,0.881,86
+svm_rbf,off_center,Tidak Center,0.9412,0.8889,0.9143,0.9694,54
+svm_rbf,poor_quality,Kualitas Buruk,0.6533,0.6364,0.6447,0.8163,77
+svm_rbf,overexposed,Overexposed,1.0,0.8974,0.9459,0.9864,39
+svm_rbf,underexposed,Underexposed,0.963,0.9512,0.9571,0.9762,82

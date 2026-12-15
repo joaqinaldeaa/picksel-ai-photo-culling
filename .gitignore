@@ -25,7 +25,8 @@ frontend/.env.local
 backend/storage/*
 !backend/storage/.gitkeep
 
-# Raw and synthetic datasets (keep folder structure & schema, ignore large image files)
+# Raw, external, and synthetic datasets (keep folder structure & schema, ignore large image files)
+ml/data/external/
 ml/data/raw/*
 !ml/data/raw/.gitkeep
 ml/data/synthetic/*

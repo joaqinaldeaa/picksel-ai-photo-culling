@@ -1,0 +1,266 @@
+{
+  "seed": 42,
+  "train_samples": 299,
+  "val_samples": 207,
+  "selected_best_model": "hist_gradient_boosting",
+  "best_model_path": "D:\\vscode\\antigravity\\picksel\\ml\\models\\best_model.joblib",
+  "browser_weights_path": "D:\\vscode\\antigravity\\picksel\\ml\\models\\browser_model_weights.json",
+  "models": {
+    "baseline_rule": {
+      "artifact_path": "D:\\vscode\\antigravity\\picksel\\ml\\models\\baseline_rule.joblib",
+      "cv_metrics": {
+        "cv_folds": 5,
+        "cv_macro_f1": 0.6949,
+        "cv_overall_accuracy": 0.8852
+      },
+      "val_metrics": {
+        "overall_accuracy": 0.8541,
+        "exact_match_accuracy": 0.4203,
+        "macro_f1": 0.6995,
+        "micro_f1": 0.7279,
+        "per_class": {
+          "blur": {
+            "precision": 0.9853,
+            "recall": 0.6979,
+            "f1": 0.8171,
+            "accuracy": 0.8551,
+            "support": 96
+          },
+          "off_center": {
+            "precision": 0.8372,
+            "recall": 1.0,
+            "f1": 0.9114,
+            "accuracy": 0.9662,
+            "support": 36
+          },
+          "poor_quality": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "accuracy": 0.5266,
+            "support": 90
+          },
+          "overexposed": {
+            "precision": 0.6957,
+            "recall": 1.0,
+            "f1": 0.8205,
+            "accuracy": 0.9662,
+            "support": 16
+          },
+          "underexposed": {
+            "precision": 0.9022,
+            "recall": 1.0,
+            "f1": 0.9486,
+            "accuracy": 0.9565,
+            "support": 83
+          }
+        }
+      }
+    },
+    "logistic_regression": {
+      "artifact_path": "D:\\vscode\\antigravity\\picksel\\ml\\models\\logistic_regression.joblib",
+      "cv_metrics": {
+        "cv_folds": 5,
+        "cv_macro_f1": 0.8491,
+        "cv_overall_accuracy": 0.9271
+      },
+      "val_metrics": {
+        "overall_accuracy": 0.9082,
+        "exact_match_accuracy": 0.6425,
+        "macro_f1": 0.8557,
+        "micro_f1": 0.8621,
+        "per_class": {
+          "blur": {
+            "precision": 0.8381,
+            "recall": 0.9167,
+            "f1": 0.8756,
+            "accuracy": 0.8792,
+            "support": 96
+          },
+          "off_center": {
+            "precision": 0.8095,
+            "recall": 0.9444,
+            "f1": 0.8718,
+            "accuracy": 0.9517,
+            "support": 36
+          },
+          "poor_quality": {
+            "precision": 0.7103,
+            "recall": 0.8444,
+            "f1": 0.7716,
+            "accuracy": 0.7826,
+            "support": 90
+          },
+          "overexposed": {
+            "precision": 0.6667,
+            "recall": 1.0,
+            "f1": 0.8,
+            "accuracy": 0.9614,
+            "support": 16
+          },
+          "underexposed": {
+            "precision": 0.9222,
+            "recall": 1.0,
+            "f1": 0.9595,
+            "accuracy": 0.9662,
+            "support": 83
+          }
+        }
+      }
+    },
+    "random_forest": {
+      "artifact_path": "D:\\vscode\\antigravity\\picksel\\ml\\models\\random_forest.joblib",
+      "cv_metrics": {
+        "cv_folds": 5,
+        "cv_macro_f1": 0.9127,
+        "cv_overall_accuracy": 0.9588
+      },
+      "val_metrics": {
+        "overall_accuracy": 0.943,
+        "exact_match_accuracy": 0.7391,
+        "macro_f1": 0.907,
+        "micro_f1": 0.9082,
+        "per_class": {
+          "blur": {
+            "precision": 0.9565,
+            "recall": 0.9167,
+            "f1": 0.9362,
+            "accuracy": 0.942,
+            "support": 96
+          },
+          "off_center": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "accuracy": 1.0,
+            "support": 36
+          },
+          "poor_quality": {
+            "precision": 0.7766,
+            "recall": 0.8111,
+            "f1": 0.7935,
+            "accuracy": 0.8164,
+            "support": 90
+          },
+          "overexposed": {
+            "precision": 0.7778,
+            "recall": 0.875,
+            "f1": 0.8235,
+            "accuracy": 0.971,
+            "support": 16
+          },
+          "underexposed": {
+            "precision": 0.9878,
+            "recall": 0.9759,
+            "f1": 0.9818,
+            "accuracy": 0.9855,
+            "support": 83
+          }
+        }
+      }
+    },
+    "hist_gradient_boosting": {
+      "artifact_path": "D:\\vscode\\antigravity\\picksel\\ml\\models\\hist_gradient_boosting.joblib",
+      "cv_metrics": {
+        "cv_folds": 5,
+        "cv_macro_f1": 0.9105,
+        "cv_overall_accuracy": 0.9568
+      },
+      "val_metrics": {
+        "overall_accuracy": 0.9498,
+        "exact_match_accuracy": 0.7585,
+        "macro_f1": 0.9388,
+        "micro_f1": 0.9193,
+        "per_class": {
+          "blur": {
+            "precision": 0.9674,
+            "recall": 0.9271,
+            "f1": 0.9468,
+            "accuracy": 0.9517,
+            "support": 96
+          },
+          "off_center": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "accuracy": 1.0,
+            "support": 36
+          },
+          "poor_quality": {
+            "precision": 0.7653,
+            "recall": 0.8333,
+            "f1": 0.7979,
+            "accuracy": 0.8164,
+            "support": 90
+          },
+          "overexposed": {
+            "precision": 1.0,
+            "recall": 0.9375,
+            "f1": 0.9677,
+            "accuracy": 0.9952,
+            "support": 16
+          },
+          "underexposed": {
+            "precision": 0.9878,
+            "recall": 0.9759,
+            "f1": 0.9818,
+            "accuracy": 0.9855,
+            "support": 83
+          }
+        }
+      }
+    },
+    "svm_rbf": {
+      "artifact_path": "D:\\vscode\\antigravity\\picksel\\ml\\models\\svm_rbf.joblib",
+      "cv_metrics": {
+        "cv_folds": 5,
+        "cv_macro_f1": 0.814,
+        "cv_overall_accuracy": 0.9207
+      },
+      "val_metrics": {
+        "overall_accuracy": 0.9024,
+        "exact_match_accuracy": 0.628,
+        "macro_f1": 0.8228,
+        "micro_f1": 0.8419,
+        "per_class": {
+          "blur": {
+            "precision": 0.8485,
+            "recall": 0.875,
+            "f1": 0.8615,
+            "accuracy": 0.8696,
+            "support": 96
+          },
+          "off_center": {
+            "precision": 0.8056,
+            "recall": 0.8056,
+            "f1": 0.8056,
+            "accuracy": 0.9324,
+            "support": 36
+          },
+          "poor_quality": {
+            "precision": 0.7683,
+            "recall": 0.7,
+            "f1": 0.7326,
+            "accuracy": 0.7778,
+            "support": 90
+          },
+          "overexposed": {
+            "precision": 0.75,
+            "recall": 0.75,
+            "f1": 0.75,
+            "accuracy": 0.9614,
+            "support": 16
+          },
+          "underexposed": {
+            "precision": 0.9529,
+            "recall": 0.9759,
+            "f1": 0.9643,
+            "accuracy": 0.971,
+            "support": 83
+          }
+        }
+      }
+    }
+  },
+  "optional_mobilenet": null
+}

@@ -1,6 +1,7 @@
 import * as remoteApi from "../api";
 import {
   DEFAULT_SESSION_SETTINGS,
+  type ColorLabel,
   type DecisionStatus,
   type EngineMode,
   type GroupCountsResponse,
@@ -11,34 +12,50 @@ import {
   type ProgressResponse,
   type SessionRecord,
   type SessionSettings,
+  type SortMode,
   type UploadBatchResult,
 } from "../types";
+import { clusterDuplicatesAndAutoPick } from "./clustering";
 import { analyzeImageInBrowser } from "./cvAnalyzer";
 import { fetchDemoShootFiles } from "./demoShoot";
-import { exportKeptPhotosLocally } from "./exporter";
 import {
+  copyKeptPhotosToLocalFolder,
+  exportKeptPhotosLocally,
+  exportXmpSidecarsZipLocally,
+  writeXmpSidecarsToLocalFolder,
+} from "./exporter";
+import {
+  generatePhotoId,
   idbCreateSession,
-  idbGetPhoto,
+  idbDeleteSession,
+  idbGetPhotoBlobs,
+  idbGetPhotoMeta,
   idbGetSession,
-  idbListSessionPhotos,
+  idbListSessionPhotoMetas,
   idbListSessions,
-  idbPutPhoto,
-  idbPutPhotosBatch,
+  idbPutPhotoBlobsBatch,
+  idbPutPhotoMeta,
+  idbPutPhotoMetasBatch,
+  idbPutPhotoThumb,
   idbPutSession,
+  idbResolveOriginalBlob,
   idbUpdatePhotoDecision,
   idbUpdateSessionSettings,
-  type StoredLocalPhoto,
+  type StoredLocalPhotoBlobs,
+  type StoredLocalPhotoMeta,
 } from "./idbStore";
-import { evaluateFeatures } from "./scoring";
+import { extractRawPreviewBlob, isRawExtension, RAW_EXTENSIONS } from "./rawPreview";
+import { evaluateFeatures, getActiveBrowserModelVersion } from "./scoring";
 
 const ENGINE_STORAGE_KEY = "picksel_engine_mode";
-const SUPPORTED_BROWSER_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
+const STANDARD_BROWSER_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
+const MAX_ORIG_URL_CACHE = 14;
+const MAX_THUMB_URL_CACHE = 400;
 
-// Cache Object URLs in memory so grid re-renders never flicker or leak blobs
+// Bounded LRU Object URL caches (Fixes Audit Bug #3 — prevents multi-GB browser RAM leaks)
 const thumbUrlCache = new Map<string, string>();
 const origUrlCache = new Map<string, string>();
 
-// In-memory tracker for live browser analysis progress
 const activeJobs = new Map<
   string,
   {
@@ -49,21 +66,63 @@ const activeJobs = new Map<
   }
 >();
 
-function getThumbObjectUrl(photo: StoredLocalPhoto): string | null {
-  if (!photo.thumbBlob) return null;
-  const existing = thumbUrlCache.get(photo.id);
-  if (existing) return existing;
-  const url = URL.createObjectURL(photo.thumbBlob);
-  thumbUrlCache.set(photo.id, url);
+function cacheUrlWithLru(cache: Map<string, string>, key: string, blob: Blob, maxSize: number): string {
+  const existing = cache.get(key);
+  if (existing) {
+    // Refresh LRU recency
+    cache.delete(key);
+    cache.set(key, existing);
+    return existing;
+  }
+  const url = URL.createObjectURL(blob);
+  cache.set(key, url);
+  while (cache.size > maxSize) {
+    const oldestKey = cache.keys().next().value;
+    if (!oldestKey) break;
+    const oldUrl = cache.get(oldestKey);
+    cache.delete(oldestKey);
+    if (oldUrl) URL.revokeObjectURL(oldUrl);
+  }
   return url;
 }
 
-function getOriginalObjectUrl(photo: StoredLocalPhoto): string {
-  const existing = origUrlCache.get(photo.id);
-  if (existing) return existing;
-  const url = URL.createObjectURL(photo.originalBlob);
-  origUrlCache.set(photo.id, url);
-  return url;
+export function revokeAllObjectUrls(): void {
+  for (const url of thumbUrlCache.values()) URL.revokeObjectURL(url);
+  for (const url of origUrlCache.values()) URL.revokeObjectURL(url);
+  thumbUrlCache.clear();
+  origUrlCache.clear();
+}
+
+async function resolveThumbUrl(photoId: string, hasThumb: boolean): Promise<string | null> {
+  if (!hasThumb) return null;
+  const cached = thumbUrlCache.get(photoId);
+  if (cached) return cached;
+  const blobs = await idbGetPhotoBlobs(photoId);
+  if (!blobs?.thumbBlob) return null;
+  return cacheUrlWithLru(thumbUrlCache, photoId, blobs.thumbBlob, MAX_THUMB_URL_CACHE);
+}
+
+async function resolveOriginalUrl(photo: StoredLocalPhotoMeta): Promise<string> {
+  const cached = origUrlCache.get(photo.id);
+  if (cached) {
+    origUrlCache.delete(photo.id);
+    origUrlCache.set(photo.id, cached);
+    return cached;
+  }
+  const blobs = await idbGetPhotoBlobs(photo.id);
+  const orig = await idbResolveOriginalBlob(blobs);
+  if (!orig) {
+    const thumb = await resolveThumbUrl(photo.id, photo.hasThumb);
+    return thumb ?? "";
+  }
+  // For RAW files, serve extracted high-res JPEG preview for 1:1 Loupe viewing
+  if (isRawExtension(photo.filename)) {
+    const preview = await extractRawPreviewBlob(orig);
+    if (preview) {
+      return cacheUrlWithLru(origUrlCache, photo.id, preview, MAX_ORIG_URL_CACHE);
+    }
+  }
+  return cacheUrlWithLru(origUrlCache, photo.id, orig, MAX_ORIG_URL_CACHE);
 }
 
 export function getSavedEngineMode(): EngineMode {
@@ -77,8 +136,10 @@ export function setSavedEngineMode(mode: EngineMode): void {
   window.localStorage.setItem(ENGINE_STORAGE_KEY, mode);
 }
 
-function toCardItem(p: StoredLocalPhoto): PhotoCardItem {
-  const effectiveCategory = p.decision.overriddenCategory || p.primaryCategory || "pending";
+async function toCardItem(p: StoredLocalPhotoMeta): Promise<PhotoCardItem> {
+  const effectiveCategory =
+    p.decision.overriddenCategory || p.primaryCategory || (p.analysisError ? "error" : "pending");
+  const thumbUrl = await resolveThumbUrl(p.id, p.hasThumb);
   return {
     id: p.id,
     sessionId: p.sessionId,
@@ -87,25 +148,40 @@ function toCardItem(p: StoredLocalPhoto): PhotoCardItem {
     height: p.height,
     fileSize: p.fileSize,
     exifSummary: p.exifSummary,
-    hasThumb: Boolean(p.thumbBlob),
-    thumbUrl: getThumbObjectUrl(p),
+    capturedAt: p.capturedAt,
+    dhash: p.dhash,
+    clusterId: p.clusterId,
+    clusterSize: p.clusterSize,
+    isClusterPick: p.isClusterPick,
+    qualityScore: p.qualityScore,
+    faces: p.faces,
+    eyesClosed: p.eyesClosed,
+    analysisError: p.analysisError,
+    hasThumb: p.hasThumb,
+    thumbUrl,
     probabilities: p.probabilities,
     flags: p.flags,
     primaryCategory: p.primaryCategory,
     effectiveCategory,
     modelVersion: p.modelVersion,
-    decision: p.decision,
+    decision: {
+      status: p.decision.status,
+      overriddenCategory: p.decision.overriddenCategory,
+      starRating: p.decision.starRating ?? 0,
+      colorLabel: p.decision.colorLabel ?? "none",
+      updatedAt: p.decision.updatedAt ?? null,
+    },
   };
 }
 
-function toDetailItem(p: StoredLocalPhoto): PhotoDetail {
-  const card = toCardItem(p);
+async function toDetailItem(p: StoredLocalPhotoMeta): Promise<PhotoDetail> {
+  const [card, originalUrl] = await Promise.all([toCardItem(p), resolveOriginalUrl(p)]);
   return {
     ...card,
     originalPath: p.filename,
     thumbPath: null,
     fileSize: p.fileSize,
-    originalUrl: getOriginalObjectUrl(p),
+    originalUrl,
     features: p.features,
     reasons: p.reasons,
     histogram: p.histogram,
@@ -113,7 +189,7 @@ function toDetailItem(p: StoredLocalPhoto): PhotoDetail {
   };
 }
 
-function computeGroupCounts(sessionId: string, photos: StoredLocalPhoto[]): GroupCountsResponse {
+function computeGroupCounts(sessionId: string, photos: StoredLocalPhotoMeta[]): GroupCountsResponse {
   const groups: Record<GroupKey, number> = {
     all: photos.length,
     bagus: 0,
@@ -129,12 +205,22 @@ function computeGroupCounts(sessionId: string, photos: StoredLocalPhoto[]): Grou
     undecided: 0,
   };
   let analyzed = 0;
+  const clusterSet = new Set<string>();
+  let duplicatesCount = 0;
+  let eyesClosedCount = 0;
+  let starredCount = 0;
 
   for (const p of photos) {
     decisions[p.decision.status] = (decisions[p.decision.status] ?? 0) + 1;
     if (p.primaryCategory) analyzed++;
     const eff = (p.decision.overriddenCategory || p.primaryCategory) as GroupKey | null;
     if (eff && eff in groups) groups[eff]++;
+    if (p.clusterId) {
+      clusterSet.add(p.clusterId);
+      if (!p.isClusterPick) duplicatesCount++;
+    }
+    if (p.eyesClosed) eyesClosedCount++;
+    if ((p.decision.starRating ?? 0) > 0) starredCount++;
   }
 
   return {
@@ -143,6 +229,12 @@ function computeGroupCounts(sessionId: string, photos: StoredLocalPhoto[]): Grou
     analyzed,
     groups,
     decisions,
+    extras: {
+      clustersCount: clusterSet.size,
+      duplicatesCount,
+      eyesClosedCount,
+      starredCount,
+    },
   };
 }
 
@@ -151,13 +243,18 @@ function fileExtension(name: string): string {
   return idx >= 0 ? name.slice(idx).toLowerCase() : "";
 }
 
+export function isSupportedBrowserFile(filename: string): boolean {
+  const ext = fileExtension(filename);
+  return STANDARD_BROWSER_EXTS.has(ext) || RAW_EXTENSIONS.has(ext);
+}
+
 export async function checkEngineHealth(
   mode: EngineMode
 ): Promise<{ online: boolean; modelVersion: string; localOnly: boolean }> {
   if (mode === "browser") {
     return {
       online: true,
-      modelVersion: "browser_cv_v2_local",
+      modelVersion: getActiveBrowserModelVersion(),
       localOnly: true,
     };
   }
@@ -177,12 +274,17 @@ export async function listSessions(mode: EngineMode): Promise<SessionRecord[]> {
   return idbListSessions();
 }
 
-export async function createSession(mode: EngineMode, name?: string): Promise<SessionRecord> {
+export async function createSession(
+  mode: EngineMode,
+  name?: string,
+  initialSettings?: Partial<SessionSettings>,
+  usesFolderHandles = false
+): Promise<SessionRecord> {
   if (mode === "fastapi") {
-    const s = await remoteApi.createSession();
+    const s = await remoteApi.createSession(initialSettings, name);
     return { ...s, engine: "fastapi" };
   }
-  return idbCreateSession(name);
+  return idbCreateSession(name, initialSettings, usesFolderHandles);
 }
 
 export async function getSession(mode: EngineMode, sessionId: string): Promise<SessionRecord | null> {
@@ -195,6 +297,15 @@ export async function getSession(mode: EngineMode, sessionId: string): Promise<S
     }
   }
   return idbGetSession(sessionId);
+}
+
+export async function deleteSession(mode: EngineMode, sessionId: string): Promise<void> {
+  revokeAllObjectUrls();
+  if (mode === "fastapi") {
+    await remoteApi.deleteSession(sessionId);
+    return;
+  }
+  await idbDeleteSession(sessionId);
 }
 
 export async function ingestFiles(
@@ -212,22 +323,24 @@ export async function ingestFiles(
 
   const accepted: UploadBatchResult["accepted"] = [];
   const rejected: UploadBatchResult["rejected"] = [];
-  const toInsert: StoredLocalPhoto[] = [];
+  const metasToInsert: StoredLocalPhotoMeta[] = [];
+  const blobsToInsert: StoredLocalPhotoBlobs[] = [];
+  const now = new Date().toISOString();
 
+  // Single-decode architecture: validate extension & non-empty here; decode ONCE during analysis!
   for (const file of files) {
     const ext = fileExtension(file.name);
     if (ext === ".heic") {
       rejected.push({
         filename: file.name,
-        reason:
-          "Format HEIC membutuhkan Mode Python FastAPI (pillow-heif) atau konversi ke JPG/PNG di browser.",
+        reason: "Format HEIC membutuhkan Mode Python FastAPI (pillow-heif) atau konversi ke JPG/RAW.",
       });
       continue;
     }
-    if (!SUPPORTED_BROWSER_EXTS.has(ext)) {
+    if (!isSupportedBrowserFile(file.name)) {
       rejected.push({
         filename: file.name,
-        reason: `Format '${ext || "tanpa ekstensi"}' tidak didukung. Gunakan JPG, PNG, atau WebP.`,
+        reason: `Format '${ext || "tanpa ekstensi"}' tidak didukung. Gunakan JPG, PNG, WebP, atau RAW (CR2/CR3/NEF/ARW/DNG/RAF).`,
       });
       continue;
     }
@@ -236,47 +349,54 @@ export async function ingestFiles(
       continue;
     }
 
-    // Validate decodability cleanly before inserting
-    try {
-      const probe = await createImageBitmap(file);
-      const width = probe.width;
-      const height = probe.height;
-      probe.close();
-
-      const photoId = `p_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-3)}`;
-      toInsert.push({
-        id: photoId,
-        sessionId,
-        filename: file.name,
-        width,
-        height,
-        fileSize: file.size,
-        exifSummary: exifHints?.get(file.name) ?? "",
-        originalBlob: file,
-        thumbBlob: null,
-        probabilities: {},
-        flags: {},
-        primaryCategory: null,
-        modelVersion: null,
-        features: {},
-        reasons: {},
-        histogram: [],
-        analyzedAt: null,
-        createdAt: new Date().toISOString(),
-        decision: { status: "undecided", overriddenCategory: null, updatedAt: null },
-      });
-      accepted.push({ id: photoId, filename: file.name, width, height, fileSize: file.size });
-    } catch {
-      rejected.push({
-        filename: file.name,
-        reason: "File rusak atau tidak dapat didekode sebagai gambar.",
-      });
-    }
+    const photoId = generatePhotoId();
+    metasToInsert.push({
+      id: photoId,
+      sessionId,
+      filename: file.name,
+      width: 0,
+      height: 0,
+      fileSize: file.size,
+      exifSummary: exifHints?.get(file.name) ?? "",
+      capturedAt: file.lastModified ? new Date(file.lastModified).toISOString() : null,
+      dhash: null,
+      clusterId: null,
+      clusterSize: 1,
+      isClusterPick: true,
+      qualityScore: 0,
+      faces: [],
+      eyesClosed: false,
+      analysisError: null,
+      hasThumb: false,
+      probabilities: {},
+      flags: {},
+      primaryCategory: null,
+      modelVersion: null,
+      features: {},
+      reasons: {},
+      histogram: [],
+      analyzedAt: null,
+      createdAt: now,
+      decision: {
+        status: "undecided",
+        overriddenCategory: null,
+        starRating: 0,
+        colorLabel: "none",
+        updatedAt: null,
+      },
+    });
+    blobsToInsert.push({
+      id: photoId,
+      sessionId,
+      originalBlob: file,
+      fileHandle: null,
+      thumbBlob: null,
+    });
+    accepted.push({ id: photoId, filename: file.name, width: 0, height: 0, fileSize: file.size });
   }
 
-  await idbPutPhotosBatch(toInsert);
-  const all = await idbListSessionPhotos(sessionId);
-  await idbPutSession({ ...session, totalPhotos: all.length });
+  await Promise.all([idbPutPhotoMetasBatch(metasToInsert), idbPutPhotoBlobsBatch(blobsToInsert)]);
+  await idbPutSession({ ...session, totalPhotos: session.totalPhotos + accepted.length });
 
   return {
     sessionId,
@@ -285,6 +405,156 @@ export async function ingestFiles(
     accepted,
     rejected,
   };
+}
+
+/**
+ * Zero-copy local folder ingest via File System Access API (Chrome/Edge desktop).
+ * Stores lightweight FileSystemFileHandles instead of duplicating gigabytes into IndexedDB!
+ */
+export async function ingestFolderHandles(
+  sessionId: string,
+  entries: Array<{ handle: FileSystemFileHandle; filename: string; size: number; lastModified: number }>
+): Promise<UploadBatchResult> {
+  const session = await idbGetSession(sessionId);
+  if (!session) throw new Error("Sesi tidak ditemukan.");
+
+  const accepted: UploadBatchResult["accepted"] = [];
+  const rejected: UploadBatchResult["rejected"] = [];
+  const metasToInsert: StoredLocalPhotoMeta[] = [];
+  const blobsToInsert: StoredLocalPhotoBlobs[] = [];
+  const now = new Date().toISOString();
+
+  for (const item of entries) {
+    if (!isSupportedBrowserFile(item.filename)) {
+      rejected.push({
+        filename: item.filename,
+        reason: "Format file tidak didukung untuk culling browser.",
+      });
+      continue;
+    }
+    if (item.size === 0) {
+      rejected.push({ filename: item.filename, reason: "File kosong (0 byte)." });
+      continue;
+    }
+
+    const photoId = generatePhotoId();
+    metasToInsert.push({
+      id: photoId,
+      sessionId,
+      filename: item.filename,
+      width: 0,
+      height: 0,
+      fileSize: item.size,
+      exifSummary: "",
+      capturedAt: item.lastModified ? new Date(item.lastModified).toISOString() : null,
+      dhash: null,
+      clusterId: null,
+      clusterSize: 1,
+      isClusterPick: true,
+      qualityScore: 0,
+      faces: [],
+      eyesClosed: false,
+      analysisError: null,
+      hasThumb: false,
+      probabilities: {},
+      flags: {},
+      primaryCategory: null,
+      modelVersion: null,
+      features: {},
+      reasons: {},
+      histogram: [],
+      analyzedAt: null,
+      createdAt: now,
+      decision: {
+        status: "undecided",
+        overriddenCategory: null,
+        starRating: 0,
+        colorLabel: "none",
+        updatedAt: null,
+      },
+    });
+    blobsToInsert.push({
+      id: photoId,
+      sessionId,
+      originalBlob: null,
+      fileHandle: item.handle,
+      thumbBlob: null,
+    });
+    accepted.push({ id: photoId, filename: item.filename, width: 0, height: 0, fileSize: item.size });
+  }
+
+  await Promise.all([idbPutPhotoMetasBatch(metasToInsert), idbPutPhotoBlobsBatch(blobsToInsert)]);
+  await idbPutSession({
+    ...session,
+    usesFolderHandles: true,
+    totalPhotos: session.totalPhotos + accepted.length,
+  });
+
+  return {
+    sessionId,
+    acceptedCount: accepted.length,
+    rejectedCount: rejected.length,
+    accepted,
+    rejected,
+  };
+}
+
+async function runBrowserDuplicateClustering(
+  sessionId: string,
+  settings: SessionSettings,
+  applyAutoPickDecisions: boolean
+): Promise<void> {
+  const metas = await idbListSessionPhotoMetas(sessionId);
+  const validMetas = metas.filter((m) => Boolean(m.primaryCategory) && !m.analysisError);
+  if (validMetas.length === 0) return;
+
+  const dupThreshold = settings.duplicateThreshold ?? 10;
+  const assignments = clusterDuplicatesAndAutoPick(validMetas, dupThreshold);
+  const isAutomated = (settings.cullingMode ?? "automated") === "automated";
+  const now = new Date().toISOString();
+
+  const updated: StoredLocalPhotoMeta[] = [];
+  for (const m of validMetas) {
+    const asgn = assignments.get(m.id);
+    if (!asgn) continue;
+
+    let nextDecision = m.decision;
+    // In AI Automated mode, auto-select clean cluster winners ONLY on undecided photos
+    // (never overwrites photographer's manual Keep/Reject choices!)
+    if (applyAutoPickDecisions && isAutomated && m.decision.status === "undecided") {
+      const isCleanPick =
+        asgn.isClusterPick &&
+        m.primaryCategory === "bagus" &&
+        !m.eyesClosed;
+      if (isCleanPick) {
+        nextDecision = {
+          ...m.decision,
+          status: "keep",
+          starRating: m.decision.starRating || (asgn.qualityScore >= 78 ? 4 : 3),
+          colorLabel: m.decision.colorLabel === "none" ? "green" : m.decision.colorLabel,
+          updatedAt: now,
+        };
+      } else if (m.eyesClosed || (m.probabilities.blur ?? 0) >= (settings.thresholds.blur + 0.15)) {
+        nextDecision = {
+          ...m.decision,
+          status: "reject",
+          colorLabel: m.decision.colorLabel === "none" ? "red" : m.decision.colorLabel,
+          updatedAt: now,
+        };
+      }
+    }
+
+    updated.push({
+      ...m,
+      clusterId: asgn.clusterId,
+      clusterSize: asgn.clusterSize,
+      isClusterPick: asgn.isClusterPick,
+      qualityScore: asgn.qualityScore,
+      decision: nextDecision,
+    });
+  }
+
+  await idbPutPhotoMetasBatch(updated);
 }
 
 export async function startAnalysis(mode: EngineMode, sessionId: string): Promise<void> {
@@ -296,37 +566,49 @@ export async function startAnalysis(mode: EngineMode, sessionId: string): Promis
   const session = await idbGetSession(sessionId);
   if (!session) throw new Error("Sesi tidak ditemukan.");
 
-  const photos = await idbListSessionPhotos(sessionId);
-  const pending = photos.filter((p) => !p.primaryCategory || !p.thumbBlob);
-  const alreadyDone = photos.length - pending.length;
+  const metas = await idbListSessionPhotoMetas(sessionId);
+  const pending = metas.filter((p) => !p.primaryCategory && !p.analysisError);
+  const alreadyDone = metas.length - pending.length;
 
   activeJobs.set(sessionId, {
     status: "running",
-    total: photos.length,
+    total: metas.length,
     processed: alreadyDone,
     errorMessage: null,
   });
   await idbPutSession({
     ...session,
     status: "running",
-    totalPhotos: photos.length,
+    totalPhotos: metas.length,
     processedPhotos: alreadyDone,
     errorMessage: null,
   });
 
-  // Run incrementally yielding to browser event loop so thumbnails stream smoothly
   void (async () => {
     let processed = alreadyDone;
     try {
       for (const photo of pending) {
         try {
-          const res = await analyzeImageInBrowser(photo.originalBlob, session.settings);
-          const updated: StoredLocalPhoto = {
+          const blobs = await idbGetPhotoBlobs(photo.id);
+          const origBlob = await idbResolveOriginalBlob(blobs);
+          if (!origBlob) throw new Error("File sumber tidak dapat diakses.");
+
+          const res = await analyzeImageInBrowser(origBlob, session.settings, photo.filename);
+          await idbPutPhotoThumb(photo.id, res.thumbBlob);
+          // Warm thumb cache immediately so progress feed renders cleanly
+          cacheUrlWithLru(thumbUrlCache, photo.id, res.thumbBlob, MAX_THUMB_URL_CACHE);
+
+          const updated: StoredLocalPhotoMeta = {
             ...photo,
             width: res.width,
             height: res.height,
             exifSummary: res.exifSummary || photo.exifSummary,
-            thumbBlob: res.thumbBlob,
+            capturedAt: res.capturedAt || photo.capturedAt,
+            dhash: res.dhash,
+            faces: res.faces,
+            eyesClosed: res.eyesClosed,
+            hasThumb: true,
+            analysisError: null,
             probabilities: res.evaluation.probabilities,
             flags: res.evaluation.flags,
             primaryCategory: res.evaluation.primaryCategory,
@@ -336,41 +618,48 @@ export async function startAnalysis(mode: EngineMode, sessionId: string): Promis
             histogram: res.histogram,
             analyzedAt: new Date().toISOString(),
           };
-          await idbPutPhoto(updated);
-        } catch {
-          // Graceful per-photo isolation; continue remaining photos
+          await idbPutPhotoMeta(updated);
+        } catch (err) {
+          const errMsg = err instanceof Error ? err.message : "File rusak atau tidak dapat didekode.";
+          await idbPutPhotoMeta({
+            ...photo,
+            analysisError: errMsg,
+            analyzedAt: new Date().toISOString(),
+          });
         }
         processed++;
         activeJobs.set(sessionId, {
           status: "running",
-          total: photos.length,
+          total: metas.length,
           processed,
           errorMessage: null,
         });
-        // Yield every frame so progress UI stays buttery smooth even on 500+ photos
         await new Promise((r) => setTimeout(r, 0));
       }
+
+      // Run Aftershoot-style Duplicate / Burst Clustering + AI Auto-Pick
+      await runBrowserDuplicateClustering(sessionId, session.settings, true);
 
       const latest = await idbGetSession(sessionId);
       if (latest) {
         await idbPutSession({
           ...latest,
           status: "completed",
-          totalPhotos: photos.length,
-          processedPhotos: photos.length,
+          totalPhotos: metas.length,
+          processedPhotos: metas.length,
         });
       }
       activeJobs.set(sessionId, {
         status: "completed",
-        total: photos.length,
-        processed: photos.length,
+        total: metas.length,
+        processed: metas.length,
         errorMessage: null,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Analisis lokal gagal.";
       activeJobs.set(sessionId, {
         status: "failed",
-        total: photos.length,
+        total: metas.length,
         processed,
         errorMessage: msg,
       });
@@ -378,9 +667,12 @@ export async function startAnalysis(mode: EngineMode, sessionId: string): Promis
   })();
 }
 
-export async function createAndRunDemoShoot(mode: EngineMode): Promise<SessionRecord> {
+export async function createAndRunDemoShoot(
+  mode: EngineMode,
+  initialSettings?: Partial<SessionSettings>
+): Promise<SessionRecord> {
   const demoItems = await fetchDemoShootFiles();
-  const session = await createSession(mode, "Demo Shoot — Editorial Studio (12 Foto)");
+  const session = await createSession(mode, "Demo Shoot — Editorial Studio (12 Foto)", initialSettings);
   const files = demoItems.map((d) => d.file);
   const hints = new Map(demoItems.map((d) => [d.file.name, d.exifHint]));
   await ingestFiles(mode, session.id, files, hints);
@@ -401,27 +693,33 @@ export async function getProgress(mode: EngineMode, sessionId: string): Promise<
     };
   }
 
-  const session = await idbGetSession(sessionId);
-  const photos = await idbListSessionPhotos(sessionId);
+  // Fast metadata-only read (ZERO binary originalBlobs touched!)
+  const [session, metas] = await Promise.all([
+    idbGetSession(sessionId),
+    idbListSessionPhotoMetas(sessionId),
+  ]);
   const mem = activeJobs.get(sessionId);
 
-  const total = mem?.total ?? session?.totalPhotos ?? photos.length;
-  const analyzedPhotos = photos.filter((p) => Boolean(p.primaryCategory));
+  const total = mem?.total ?? session?.totalPhotos ?? metas.length;
+  const analyzedPhotos = metas.filter((p) => Boolean(p.primaryCategory));
   const processed = mem?.processed ?? analyzedPhotos.length;
   const status = mem?.status ?? session?.status ?? "completed";
   const percent = total > 0 ? Math.min(100, Math.round((processed / total) * 1000) / 10) : 100;
 
-  const recentThumbs = analyzedPhotos
+  const recentSlice = analyzedPhotos
     .sort((a, b) => ((b.analyzedAt ?? "") > (a.analyzedAt ?? "") ? 1 : -1))
-    .slice(0, 24)
-    .map((p) => ({
+    .slice(0, 24);
+
+  const recentThumbs = await Promise.all(
+    recentSlice.map(async (p) => ({
       id: p.id,
       filename: p.filename,
-      thumbUrl: getThumbObjectUrl(p),
+      thumbUrl: await resolveThumbUrl(p.id, p.hasThumb),
       primaryCategory: p.decision.overriddenCategory || p.primaryCategory || "bagus",
       flags: p.flags,
       decisionStatus: p.decision.status,
-    }));
+    }))
+  );
 
   return {
     sessionId,
@@ -430,7 +728,7 @@ export async function getProgress(mode: EngineMode, sessionId: string): Promise<
     processed,
     percent,
     errorMessage: mem?.errorMessage ?? session?.errorMessage ?? null,
-    modelVersion: "browser_cv_v2_local",
+    modelVersion: getActiveBrowserModelVersion(),
     recentThumbs,
   };
 }
@@ -439,19 +737,26 @@ export async function getGroups(mode: EngineMode, sessionId: string): Promise<Gr
   if (mode === "fastapi") {
     return remoteApi.getGroups(sessionId);
   }
-  const photos = await idbListSessionPhotos(sessionId);
-  return computeGroupCounts(sessionId, photos);
+  const metas = await idbListSessionPhotoMetas(sessionId);
+  return computeGroupCounts(sessionId, metas);
+}
+
+export interface ListPhotosParams {
+  group?: GroupKey;
+  decision?: DecisionStatus | "all";
+  page?: number;
+  pageSize?: number;
+  minStars?: number;
+  colorLabel?: ColorLabel | "all";
+  search?: string;
+  sortBy?: SortMode;
+  specialFilter?: "all" | "ai_picks" | "duplicates" | "eyes_closed";
 }
 
 export async function listPhotos(
   mode: EngineMode,
   sessionId: string,
-  params: {
-    group?: GroupKey;
-    decision?: DecisionStatus | "all";
-    page?: number;
-    pageSize?: number;
-  } = {}
+  params: ListPhotosParams = {}
 ): Promise<PaginatedPhotosResponse> {
   if (mode === "fastapi") {
     const res = await remoteApi.listSessionPhotos(sessionId, params);
@@ -464,28 +769,122 @@ export async function listPhotos(
     };
   }
 
-  const all = await idbListSessionPhotos(sessionId);
+  const all = await idbListSessionPhotoMetas(sessionId);
   const group = params.group ?? "all";
   const decision = params.decision ?? "all";
-  const page = params.page ?? 1;
   const pageSize = params.pageSize ?? 60;
+  const minStars = params.minStars ?? 0;
+  const colorLabel = params.colorLabel ?? "all";
+  const search = (params.search ?? "").trim().toLowerCase();
+  const sortBy = params.sortBy ?? "filename";
+  const special = params.specialFilter ?? "all";
 
   const filtered = all.filter((p) => {
-    const eff = p.decision.overriddenCategory || p.primaryCategory || "pending";
+    const eff = p.decision.overriddenCategory || p.primaryCategory || (p.analysisError ? "error" : "pending");
     if (group !== "all" && eff !== group) return false;
     if (decision !== "all" && p.decision.status !== decision) return false;
+    if (minStars > 0 && (p.decision.starRating ?? 0) < minStars) return false;
+    if (colorLabel !== "all" && (p.decision.colorLabel ?? "none") !== colorLabel) return false;
+    if (special === "ai_picks" && !p.isClusterPick) return false;
+    if (special === "duplicates" && !p.clusterId) return false;
+    if (special === "eyes_closed" && !p.eyesClosed) return false;
+    if (search) {
+      const hay = `${p.filename} ${p.exifSummary}`.toLowerCase();
+      if (!hay.includes(search)) return false;
+    }
     return true;
   });
 
-  const start = Math.max(0, (page - 1) * pageSize);
-  const slice = filtered.slice(start, start + pageSize).map(toCardItem);
+  filtered.sort((a, b) => {
+    if (sortBy === "time") {
+      const ta = a.capturedAt || a.createdAt;
+      const tb = b.capturedAt || b.createdAt;
+      return ta.localeCompare(tb) || a.filename.localeCompare(b.filename);
+    }
+    if (sortBy === "sharpness") {
+      return (b.features.laplacian_var_subject ?? 0) - (a.features.laplacian_var_subject ?? 0);
+    }
+    if (sortBy === "score") {
+      return (b.qualityScore ?? 0) - (a.qualityScore ?? 0);
+    }
+    if (sortBy === "stars") {
+      return (b.decision.starRating ?? 0) - (a.decision.starRating ?? 0) || a.filename.localeCompare(b.filename);
+    }
+    if (sortBy === "cluster") {
+      const ca = a.clusterId || "zzz";
+      const cb = b.clusterId || "zzz";
+      if (ca !== cb) return ca.localeCompare(cb);
+      return Number(b.isClusterPick) - Number(a.isClusterPick) || b.qualityScore - a.qualityScore;
+    }
+    return a.filename.localeCompare(b.filename);
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  // Clamp page cleanly (Fixes Audit Bug #3 — prevents stranding on empty page!)
+  const safePage = Math.max(1, Math.min(params.page ?? 1, totalPages));
+  const start = (safePage - 1) * pageSize;
+  const slice = await Promise.all(filtered.slice(start, start + pageSize).map(toCardItem));
+
   return {
     items: slice,
     total: filtered.length,
-    page,
+    page: safePage,
     pageSize,
-    totalPages: Math.max(1, Math.ceil(filtered.length / pageSize)),
+    totalPages,
   };
+}
+
+/** Fetch all photos belonging to a specific duplicate/burst cluster (for Survey Mode `N`). */
+export async function listClusterPhotos(
+  mode: EngineMode,
+  sessionId: string,
+  clusterId: string
+): Promise<PhotoCardItem[]> {
+  if (mode === "fastapi") {
+    const res = await listPhotos(mode, sessionId, { page: 1, pageSize: 200, sortBy: "cluster" });
+    return res.items.filter((i) => i.clusterId === clusterId);
+  }
+  const all = await idbListSessionPhotoMetas(sessionId);
+  const matching = all
+    .filter((p) => p.clusterId === clusterId)
+    .sort((a, b) => Number(b.isClusterPick) - Number(a.isClusterPick) || b.qualityScore - a.qualityScore);
+  return Promise.all(matching.map(toCardItem));
+}
+
+/** Swap the AI Pick inside a duplicate cluster to the photographer's preferred frame (`S` in Survey Mode). */
+export async function swapClusterPick(
+  mode: EngineMode,
+  sessionId: string,
+  clusterId: string,
+  newPickPhotoId: string
+): Promise<void> {
+  if (mode === "fastapi") {
+    const members = await listClusterPhotos(mode, sessionId, clusterId);
+    await Promise.all(
+      members.map((m) =>
+        patchDecision(mode, m.id, { status: m.id === newPickPhotoId ? "keep" : "undecided" })
+      )
+    );
+    return;
+  }
+
+  const all = await idbListSessionPhotoMetas(sessionId);
+  const now = new Date().toISOString();
+  const changed: StoredLocalPhotoMeta[] = [];
+  for (const p of all) {
+    if (p.clusterId !== clusterId) continue;
+    const isNew = p.id === newPickPhotoId;
+    changed.push({
+      ...p,
+      isClusterPick: isNew,
+      decision: {
+        ...p.decision,
+        status: isNew ? "keep" : p.decision.status === "keep" ? "undecided" : p.decision.status,
+        updatedAt: now,
+      },
+    });
+  }
+  await idbPutPhotoMetasBatch(changed);
 }
 
 export async function getPhotoDetail(mode: EngineMode, photoId: string): Promise<PhotoDetail> {
@@ -494,10 +893,10 @@ export async function getPhotoDetail(mode: EngineMode, photoId: string): Promise
     return {
       ...d,
       thumbUrl: d.thumbUrl ? remoteApi.mediaUrl(d.thumbUrl) : null,
-      originalUrl: remoteApi.mediaUrl(d.originalUrl),
+      originalUrl: remoteApi.mediaUrl(d.originalUrl) ?? "",
     };
   }
-  const found = await idbGetPhoto(photoId);
+  const found = await idbGetPhotoMeta(photoId);
   if (!found) throw new Error("Foto tidak ditemukan di penyimpanan lokal.");
   return toDetailItem(found);
 }
@@ -509,6 +908,8 @@ export async function patchDecision(
     status?: DecisionStatus;
     overriddenCategory?: Exclude<GroupKey, "all"> | null;
     clearOverride?: boolean;
+    starRating?: number;
+    colorLabel?: ColorLabel;
   }
 ): Promise<PhotoDetail> {
   if (mode === "fastapi") {
@@ -516,7 +917,7 @@ export async function patchDecision(
     return {
       ...d,
       thumbUrl: d.thumbUrl ? remoteApi.mediaUrl(d.thumbUrl) : null,
-      originalUrl: remoteApi.mediaUrl(d.originalUrl),
+      originalUrl: remoteApi.mediaUrl(d.originalUrl) ?? "",
     };
   }
   const updated = await idbUpdatePhotoDecision(photoId, payload);
@@ -533,6 +934,9 @@ export async function bulkDecisions(
     status?: DecisionStatus;
     overriddenCategory?: Exclude<GroupKey, "all">;
     ignoreFlags?: boolean;
+    starRating?: number;
+    colorLabel?: ColorLabel;
+    onlyUndecided?: boolean;
   }
 ): Promise<{ updatedCount: number; groups: GroupCountsResponse }> {
   if (mode === "fastapi") {
@@ -540,19 +944,21 @@ export async function bulkDecisions(
     return { updatedCount: res.updatedCount, groups: res.groups };
   }
 
-  const photos = await idbListSessionPhotos(sessionId);
-  const idSet = payload.photoIds ? new Set(payload.photoIds) : null;
+  const metas = await idbListSessionPhotoMetas(sessionId);
+  const idSet = payload.photoIds !== undefined ? new Set(payload.photoIds) : null;
   const now = new Date().toISOString();
-  const changed: StoredLocalPhoto[] = [];
+  const changed: StoredLocalPhotoMeta[] = [];
 
-  for (const p of photos) {
+  for (const p of metas) {
     const eff = p.decision.overriddenCategory || p.primaryCategory || "pending";
-    const match = idSet
-      ? idSet.has(p.id)
-      : payload.group
-        ? payload.group === "all" || eff === payload.group
-        : false;
+    const match =
+      idSet !== null
+        ? idSet.has(p.id)
+        : payload.group
+          ? payload.group === "all" || eff === payload.group
+          : false;
     if (!match) continue;
+    if (payload.onlyUndecided && p.decision.status !== "undecided") continue;
 
     changed.push({
       ...p,
@@ -563,13 +969,15 @@ export async function bulkDecisions(
           : payload.overriddenCategory !== undefined
             ? payload.overriddenCategory
             : p.decision.overriddenCategory,
+        starRating: payload.starRating !== undefined ? payload.starRating : (p.decision.starRating ?? 0),
+        colorLabel: payload.colorLabel !== undefined ? payload.colorLabel : (p.decision.colorLabel ?? "none"),
         updatedAt: now,
       },
     });
   }
 
-  await idbPutPhotosBatch(changed);
-  const refreshed = await idbListSessionPhotos(sessionId);
+  await idbPutPhotoMetasBatch(changed);
+  const refreshed = await idbListSessionPhotoMetas(sessionId);
   return { updatedCount: changed.length, groups: computeGroupCounts(sessionId, refreshed) };
 }
 
@@ -585,43 +993,77 @@ export async function applySettingsAndReanalyze(
   const updatedSession = await idbUpdateSessionSettings(sessionId, settings);
   if (!updatedSession) throw new Error("Sesi tidak ditemukan.");
 
-  const photos = await idbListSessionPhotos(sessionId);
-  const updatedPhotos: StoredLocalPhoto[] = [];
+  const metas = await idbListSessionPhotoMetas(sessionId);
+  const updatedMetas: StoredLocalPhotoMeta[] = [];
 
-  for (const p of photos) {
+  for (const p of metas) {
     if (!p.features || Object.keys(p.features).length === 0) continue;
-    const ev = evaluateFeatures(p.features, settings.thresholds, settings.compositionMode);
-    updatedPhotos.push({
+    const ev = evaluateFeatures(p.features, settings.thresholds, settings.compositionMode, p.faces);
+    updatedMetas.push({
       ...p,
       probabilities: ev.probabilities,
       flags: ev.flags,
       primaryCategory: ev.primaryCategory,
       reasons: ev.reasons,
+      modelVersion: ev.modelVersion,
       analyzedAt: new Date().toISOString(),
     });
   }
 
-  await idbPutPhotosBatch(updatedPhotos);
-  const refreshed = await idbListSessionPhotos(sessionId);
+  await idbPutPhotoMetasBatch(updatedMetas);
+  await runBrowserDuplicateClustering(sessionId, settings, false);
+  const refreshed = await idbListSessionPhotoMetas(sessionId);
   return {
     session: updatedSession,
-    reanalyzedCount: updatedPhotos.length,
+    reanalyzedCount: updatedMetas.length,
     groups: computeGroupCounts(sessionId, refreshed),
   };
 }
 
-export async function exportSessionZip(mode: EngineMode, sessionId: string): Promise<void> {
+export async function exportSessionZip(
+  mode: EngineMode,
+  sessionId: string,
+  onProgress?: (done: number, total: number) => void
+): Promise<void> {
   if (mode === "fastapi") {
-    window.location.href = remoteApi.getExportUrl(sessionId);
+    await remoteApi.downloadRemoteZip(`/sessions/${sessionId}/export`, `picksel_export_${sessionId}.zip`);
     return;
   }
-  const photos = await idbListSessionPhotos(sessionId);
-  await exportKeptPhotosLocally(sessionId, photos);
+  const metas = await idbListSessionPhotoMetas(sessionId);
+  await exportKeptPhotosLocally(sessionId, metas, onProgress);
+}
+
+export async function exportSessionXmpZip(mode: EngineMode, sessionId: string): Promise<void> {
+  if (mode === "fastapi") {
+    await remoteApi.downloadRemoteZip(
+      `/sessions/${sessionId}/export-xmp`,
+      `picksel_lightroom_xmp_${sessionId}.zip`
+    );
+    return;
+  }
+  const metas = await idbListSessionPhotoMetas(sessionId);
+  await exportXmpSidecarsZipLocally(sessionId, metas);
+}
+
+export async function exportSessionXmpToFolder(
+  sessionId: string,
+  onProgress?: (done: number, total: number) => void
+): Promise<{ count: number; folderName: string }> {
+  const metas = await idbListSessionPhotoMetas(sessionId);
+  return writeXmpSidecarsToLocalFolder(metas, onProgress);
+}
+
+export async function copySessionKeptToFolder(
+  sessionId: string,
+  onProgress?: (done: number, total: number) => void
+): Promise<{ count: number; folderName: string }> {
+  const metas = await idbListSessionPhotoMetas(sessionId);
+  return copyKeptPhotosToLocalFolder(metas, onProgress);
 }
 
 export function getDefaultSettings(): SessionSettings {
   return {
+    ...DEFAULT_SESSION_SETTINGS,
     thresholds: { ...DEFAULT_SESSION_SETTINGS.thresholds },
-    compositionMode: DEFAULT_SESSION_SETTINGS.compositionMode,
   };
 }

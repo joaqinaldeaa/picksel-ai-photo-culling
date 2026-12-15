@@ -173,9 +173,23 @@ def evaluate_models(
                 }
             )
 
-    # Sort comparison table by Macro-F1 then overall accuracy descending.
+    # Sort comparison table by Macro-F1 then overall accuracy descending (for reporting ONLY).
     comparison_rows.sort(key=lambda r: (r["macro_f1"], r["overall_accuracy"]), reverse=True)
-    best_model_name = comparison_rows[0]["model_name"]
+    top_test_model_name = comparison_rows[0]["model_name"]
+
+    # Integrity Guard (Zero Test-Set Leakage):
+    # Production best_model.joblib is strictly selected by ml/train.py on CV + validation.
+    # ml/evaluate.py NEVER overwrites best_model.joblib using held-out test metrics.
+    best_model_name = top_test_model_name
+    training_summary_path = models_dir / "training_summary.json"
+    if training_summary_path.is_file():
+        try:
+            train_meta = json.loads(training_summary_path.read_text(encoding="utf-8"))
+            selected = str(train_meta.get("selected_best_model", ""))
+            if selected in preds_by_model:
+                best_model_name = selected
+        except Exception:
+            pass
 
     # Export comparison CSV.
     comp_csv = reports_dir / "model_comparison.csv"
@@ -198,14 +212,12 @@ def evaluate_models(
     cm_png = reports_dir / f"confusion_matrices_{best_model_name}.png"
     cms = _plot_confusion_matrices(y_test, preds_by_model[best_model_name], best_model_name, cm_png)
 
-    # Update best_model.joblib to the best evaluated model as specified in prompt section 4.4.
-    joblib.dump(bundles_by_model[best_model_name], models_dir / "best_model.joblib")
-
-    best_row = comparison_rows[0]
+    best_row = next((r for r in comparison_rows if r["model_name"] == best_model_name), comparison_rows[0])
     summary = {
         "test_samples": int(X_test.shape[0]),
         "test_real_only_verified": True,
         "best_model": best_model_name,
+        "top_test_model": top_test_model_name,
         "best_overall_accuracy": best_row["overall_accuracy"],
         "best_macro_f1": best_row["macro_f1"],
         "meets_85pct_target": best_row["meets_85pct_target"],

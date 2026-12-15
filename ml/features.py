@@ -93,14 +93,51 @@ def _high_frequency_energy_ratio(gray: np.ndarray) -> float:
 
 
 def _immerkaer_noise_estimate(gray: np.ndarray) -> float:
-    """Fast local noise standard deviation estimate (Immerkaer, 1996)."""
+    """Fast local noise standard deviation estimate (Immerkaer, 1996) on interior pixels."""
     h, w = gray.shape[:2]
     if h < 8 or w < 8:
         return 0.0
     kernel = np.array([[1, -2, 1], [-2, 4, -2], [1, -2, 1]], dtype=np.float32)
     conv = cv2.filter2D(gray.astype(np.float32), cv2.CV_32F, kernel)
-    sigma = float(np.sum(np.abs(conv))) * math.sqrt(math.pi / 2.0) / (6.0 * (w - 2) * (h - 2))
+    interior = conv[1:-1, 1:-1]
+    sigma = float(np.sum(np.abs(interior))) * math.sqrt(math.pi / 2.0) / (6.0 * (w - 2) * (h - 2))
     return sigma
+
+
+def compute_dhash_hex(rgb: np.ndarray, hash_size: int = 8) -> str:
+    """Compute a 64-bit perceptual difference hash (dHash) for fast burst/duplicate grouping."""
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY) if rgb.ndim == 3 else rgb
+    resized = cv2.resize(gray, (hash_size + 1, hash_size), interpolation=cv2.INTER_AREA)
+    diff = resized[:, 1:] > resized[:, :-1]
+    bits = 0
+    for bit in diff.flatten():
+        bits = (bits << 1) | int(bool(bit))
+    return f"{bits:016x}"
+
+
+def _extract_native_crop_gray(
+    rgb: np.ndarray,
+    cx_norm: float,
+    cy_norm: float,
+    crop_size: int = 512,
+) -> np.ndarray:
+    """Extract an 8px-aligned native-resolution grayscale crop around the subject center.
+
+    Preserves true 8x8 JPEG block boundaries, high-ISO sensor noise, and fine eye/subject
+    focus that would otherwise be destroyed by 6x-8x pre-downscaling on 24MP-45MP photos.
+    """
+    h, w = rgb.shape[:2]
+    cw = min(w, crop_size)
+    ch = min(h, crop_size)
+    px = int(round(cx_norm * w))
+    py = int(round(cy_norm * h))
+    x0 = max(0, min(w - cw, px - cw // 2))
+    y0 = max(0, min(h - ch, py - ch // 2))
+    # Align origin to 8px boundary so JPEG 8x8 MCU blockiness stays phase-locked.
+    x0 = (x0 // 8) * 8
+    y0 = (y0 // 8) * 8
+    crop = rgb[y0 : y0 + ch, x0 : x0 + cw]
+    return cv2.cvtColor(crop, cv2.COLOR_RGB2GRAY)
 
 
 def _jpeg_blockiness_score(gray: np.ndarray) -> float:
@@ -220,8 +257,20 @@ def extract_features_with_context(
     offset_thirds = float(min(math.hypot(cx - tx, cy - ty) for tx, ty in RULE_OF_THIRDS_POINTS))
 
     # 4. Quality, noise, JPEG blockiness, and resolution.
-    noise_est = _immerkaer_noise_estimate(gray)
-    blockiness = _jpeg_blockiness_score(gray)
+    # Use a 1:1 native-resolution 8px-aligned crop when the input exceeds ANALYSIS_MAX_SIDE
+    # so 24MP-45MP downscaling does not destroy JPEG 8x8 blocks or suppress high-ISO noise.
+    if max(raw_h, raw_w) > ANALYSIS_MAX_SIDE:
+        native_crop_gray = _extract_native_crop_gray(rgb, cx, cy, crop_size=512)
+        noise_est = _immerkaer_noise_estimate(native_crop_gray)
+        blockiness = _jpeg_blockiness_score(native_crop_gray)
+        # Blend native-crop subject sharpness so subtle f/1.4 focus misses stay detectable
+        native_lap = _laplacian_variance(native_crop_gray)
+        native_ten = _tenengrad_score(native_crop_gray)
+        lap_subject = float(min(lap_subject, native_lap * 1.15)) if native_lap > 0 else lap_subject
+        ten_subject = float(min(ten_subject, native_ten * 1.15)) if native_ten > 0 else ten_subject
+    else:
+        noise_est = _immerkaer_noise_estimate(gray)
+        blockiness = _jpeg_blockiness_score(gray)
     resolution_mp = float(full_w * full_h) / 1_000_000.0
     min_dim = float(min(full_w, full_h))
 
@@ -252,13 +301,19 @@ def extract_features_with_context(
         "min_dimension": min_dim,
     }
 
-    histogram = compute_luminance_histogram(work_rgb, bins=histogram_bins)
+    if histogram_bins == 64:
+        histogram = [int(v) for v in hist256.reshape(64, 4).sum(axis=1)]
+    else:
+        histogram = [int(v) for v in cv2.calcHist([gray], [0], None, [histogram_bins], [0, 256]).flatten()]
+
+    dhash = compute_dhash_hex(gray)
     return {
         "features": features,
         "vector": features_dict_to_vector(features),
         "subject_method": subject_method,
         "subject_bbox_norm": [x0 / work_w, y0 / work_h, (x1 - x0) / work_w, (y1 - y0) / work_h],
         "histogram": histogram,
+        "dhash": dhash,
         "width": full_w,
         "height": full_h,
     }

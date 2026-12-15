@@ -6,11 +6,11 @@
 
 | Metric | Value |
 |---|---|
-| Total labeled images | 0 |
-| Real photos (`source=real`) | 0 (0.0%) |
+| Total labeled images | 800 |
+| Real photos (`source=real`) | 800 (100.0%) |
 | Synthetic photos (`source=synthetic`) | 0 (0.0%) |
-| Real : Synthetic ratio | 0:0 |
-| Distinct real sessions (`session_id`) | 0 |
+| Real : Synthetic ratio | 800:0 |
+| Distinct real sessions (`session_id`) | 40 |
 
 ## 2. Class Distribution (Multi-Label)
 
@@ -18,32 +18,48 @@
 
 | Class | UI Label (ID) | All | Real | Synthetic | Prevalence (All) |
 |---|---|---:|---:|---:|---:|
-| `bagus` | Bagus | 0 | 0 | 0 | 0.0% |
-| `blur` | Blur | 0 | 0 | 0 | 0.0% |
-| `off_center` | Tidak Center | 0 | 0 | 0 | 0.0% |
-| `poor_quality` | Kualitas Buruk | 0 | 0 | 0 | 0.0% |
-| `overexposed` | Overexposed | 0 | 0 | 0 | 0.0% |
-| `underexposed` | Underexposed | 0 | 0 | 0 | 0.0% |
+| `bagus` | Bagus | 273 | 273 | 0 | 34.1% |
+| `blur` | Blur | 261 | 261 | 0 | 32.6% |
+| `off_center` | Tidak Center | 137 | 137 | 0 | 17.1% |
+| `poor_quality` | Kualitas Buruk | 237 | 237 | 0 | 29.6% |
+| `overexposed` | Overexposed | 86 | 86 | 0 | 10.8% |
+| `underexposed` | Underexposed | 224 | 224 | 0 | 28.0% |
 
 ## 3. Multi-Label Cardinality
 
 | Active Defect Flags | Images | Share |
 |---|---:|---:|
-| 0 (Bagus) | 0 | 0.0% |
-| 1 flag | 0 | 0.0% |
-| 2 flags | 0 | 0.0% |
-| 3+ flags | 0 | 0.0% |
+| 0 (Bagus) | 273 | 34.1% |
+| 1 flag | 241 | 30.1% |
+| 2 flags | 170 | 21.2% |
+| 3+ flags | 116 | 14.5% |
 
 ## 4. Train / Val / Test Splits
 
-*No split files found in `ml/data/splits/` yet. Run `python -m ml.split_dataset` first.*
+- Random seed: `42`
+- Synthetic photos excluded to prevent val/test leakage: `0`
+
+| Split | Total | Real | Synthetic | Sessions | Bagus | Blur | Off-Center | Poor Quality | Overexposed | Underexposed |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `train` | 299 | 299 | 0 | 19 | 120 | 79 | 47 | 70 | 31 | 59 |
+| `val` | 207 | 207 | 0 | 7 | 52 | 96 | 36 | 90 | 16 | 83 |
+| `test` | 294 | 294 | 0 | 14 | 101 | 86 | 54 | 77 | 39 | 82 |
+
+### Anti-Leakage Verification
+
+| Check | Status | Details |
+|---|---|---|
+| Test set contains real photos only | PASS | synthetic in test = 0 |
+| Val set contains real photos only | PASS | synthetic in val = 0 |
+| Zero `session_id` overlap across splits | PASS | overlapping sessions = 0 |
+| Zero `parent_image` overlap into val/test | PASS | overlapping parents = 0 |
 
 ## 5. Subgroup Metadata Coverage (Real Photos, for Ethics Analysis)
 
 | Field | Value | Real Photos |
 |---|---|---:|
-| — | *(no real photos labeled yet)* | 0 |
-
-## 6. Warnings & Action Items
-
-- Dataset is currently empty. Add real photos to ml/data/raw/<session>/ and label them.
+| `scene_lighting` | `bright` | 139 |
+| `scene_lighting` | `dark` | 205 |
+| `scene_lighting` | `normal` | 456 |
+| `has_face` | `0` | 608 |
+| `has_face` | `1` | 192 |

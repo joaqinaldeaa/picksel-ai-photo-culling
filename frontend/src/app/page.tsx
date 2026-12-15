@@ -1,18 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Download, Plus, Sliders } from "lucide-react";
+import { API_BASE_URL } from "@/lib/api";
+import type { EngineMode, GroupCountsResponse, SessionRecord } from "@/lib/types";
 import {
   checkEngineHealth,
-  createSession,
   getGroups,
   getSavedEngineMode,
-  getSession,
   listSessions,
+  revokeAllObjectUrls,
   setSavedEngineMode,
 } from "@/lib/engine/unifiedClient";
-import type { EngineMode, GroupCountsResponse, SessionRecord } from "@/lib/types";
 import { AnalysisProgress } from "@/components/AnalysisProgress";
 import { FinalSelectionView } from "@/components/FinalSelectionView";
 import { PickselLogo } from "@/components/PickselLogo";
@@ -20,325 +20,329 @@ import { ReviewWorkspace } from "@/components/ReviewWorkspace";
 import { SettingsDrawer } from "@/components/SettingsDrawer";
 import { UploadView } from "@/components/UploadView";
 
-type ActiveTab = "upload" | "progress" | "review" | "export";
-
-const SESSION_STORAGE_KEY = "picksel_active_session_id";
+type AppTab = "upload" | "progress" | "review" | "export";
 
 export default function HomePage() {
   const [engineMode, setEngineMode] = useState<EngineMode>("browser");
-  const [activeTab, setActiveTab] = useState<ActiveTab>("upload");
+  const [hydrated, setHydrated] = useState(false);
+  const [tab, setTab] = useState<AppTab>("upload");
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
   const [activeSession, setActiveSession] = useState<SessionRecord | null>(null);
-  const [keepCount, setKeepCount] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
-  const [engineStatus, setEngineStatus] = useState<{
-    online: boolean;
-    modelVersion: string;
-  }>({ online: true, modelVersion: "browser_cv_v2_local" });
+  const [keepCount, setKeepCount] = useState(0);
+  const [fastapiOnline, setFastapiOnline] = useState(false);
+  const [activeModelVersion, setActiveModelVersion] = useState<string>("browser_local");
+  const [engineBanner, setEngineBanner] = useState<string | null>(null);
 
+  const requestIdRef = useRef(0);
+
+  // Hydrate saved engine mode once before first fetch (Fixes Audit Bug #5)
   useEffect(() => {
     setEngineMode(getSavedEngineMode());
+    setHydrated(true);
   }, []);
 
-  const refreshSessions = useCallback(
-    async (mode: EngineMode, preferredId?: string, preserveTab = false) => {
-      const health = await checkEngineHealth(mode);
-      setEngineStatus({ online: health.online, modelVersion: health.modelVersion });
-      if (!health.online) {
+  const refreshSessions = useCallback(async (mode: EngineMode) => {
+    const reqId = ++requestIdRef.current;
+    try {
+      const [browserHealth, faHealth] = await Promise.all([
+        checkEngineHealth("browser"),
+        checkEngineHealth("fastapi"),
+      ]);
+      if (reqId !== requestIdRef.current) return;
+      setFastapiOnline(faHealth.online);
+
+      if (mode === "fastapi" && !faHealth.online) {
+        setActiveModelVersion("offline");
+        setEngineBanner(
+          `FastAPI lokal (${API_BASE_URL}) belum aktif. Gunakan Browser Local ML atau jalankan start-backend.ps1.`
+        );
         setSessions([]);
         return;
       }
 
+      setActiveModelVersion(mode === "fastapi" ? faHealth.modelVersion : browserHealth.modelVersion);
+      setEngineBanner(null);
+
       const list = await listSessions(mode);
+      if (reqId !== requestIdRef.current) return;
       setSessions(list);
+    } catch {
+      if (reqId !== requestIdRef.current) return;
+      setSessions([]);
+    }
+  }, []);
 
-      const targetId =
-        preferredId ||
-        (typeof window !== "undefined" ? window.localStorage.getItem(SESSION_STORAGE_KEY) : null);
+  useEffect(() => {
+    if (!hydrated) return;
+    void refreshSessions(engineMode);
+  }, [hydrated, engineMode, refreshSessions]);
 
-      if (targetId) {
-        const found = await getSession(mode, targetId);
-        if (found) {
-          setActiveSession(found);
-          try {
-            const g = await getGroups(mode, found.id);
-            setKeepCount(g.decisions.keep ?? 0);
-          } catch {
-            // ignore
-          }
-          if (!preserveTab && found.totalPhotos > 0 && !preferredId) {
-            setActiveTab(found.status === "running" ? "progress" : "review");
-          }
-          return;
-        }
-      }
-
-      if (list.length > 0 && !preferredId) {
-        setActiveSession(list[0]);
-        if (typeof window !== "undefined") window.localStorage.setItem(SESSION_STORAGE_KEY, list[0].id);
-      } else if (!preferredId) {
-        setActiveSession(null);
+  const syncKeepCount = useCallback(
+    async (mode: EngineMode, sessionId: string) => {
+      try {
+        const g = await getGroups(mode, sessionId);
+        setKeepCount(g.decisions.keep ?? 0);
+      } catch {
+        setKeepCount(0);
       }
     },
     []
   );
 
-  useEffect(() => {
-    refreshSessions(engineMode);
-  }, [engineMode, refreshSessions]);
+  const handleGroupsUpdated = useCallback((counts: GroupCountsResponse) => {
+    setKeepCount(counts.decisions.keep ?? 0);
+  }, []);
 
-  async function handleSwitchEngine(nextMode: EngineMode) {
-    setEngineMode(nextMode);
+  const handleSwitchEngine = (nextMode: EngineMode) => {
+    if (nextMode === engineMode) return;
+    revokeAllObjectUrls();
     setSavedEngineMode(nextMode);
     setActiveSession(null);
-    setActiveTab("upload");
-    if (typeof window !== "undefined") window.localStorage.removeItem(SESSION_STORAGE_KEY);
-    await refreshSessions(nextMode);
-  }
+    setKeepCount(0);
+    setTab("upload");
+    setEngineMode(nextMode);
+  };
 
-  async function handleSelectSession(sessionId: string) {
-    const found = await getSession(engineMode, sessionId);
+  const handleSelectSession = (sessionId: string) => {
+    const found = sessions.find((s) => s.id === sessionId);
     if (!found) return;
+    revokeAllObjectUrls();
     setActiveSession(found);
-    if (typeof window !== "undefined") window.localStorage.setItem(SESSION_STORAGE_KEY, found.id);
-    setActiveTab(found.totalPhotos > 0 ? "review" : "upload");
-    setRefreshToken((t) => t + 1);
-  }
+    setKeepCount(0);
+    if (found.status === "running") {
+      setTab("progress");
+    } else if (found.totalPhotos > 0) {
+      setTab("review");
+      void syncKeepCount(engineMode, found.id);
+    } else {
+      setTab("upload");
+    }
+  };
 
-  async function handleNewSession() {
-    const created = await createSession(engineMode);
-    setActiveSession(created);
-    if (typeof window !== "undefined") window.localStorage.setItem(SESSION_STORAGE_KEY, created.id);
-    await refreshSessions(engineMode, created.id, true);
-    setActiveTab("upload");
-  }
+  const handleResumeSession = (session: SessionRecord) => {
+    revokeAllObjectUrls();
+    setActiveSession(session);
+    setKeepCount(0);
+    if (session.status === "running") {
+      setTab("progress");
+    } else {
+      setTab("review");
+      void syncKeepCount(engineMode, session.id);
+    }
+  };
 
-  const isDaylight = activeTab === "upload";
+  const handleNewSession = () => {
+    revokeAllObjectUrls();
+    setActiveSession(null);
+    setKeepCount(0);
+    setTab("upload");
+  };
+
+  const isDarkroom = tab !== "upload";
 
   return (
     <div
-      className={`flex min-h-screen flex-col transition-colors duration-200 ${
-        isDaylight ? "bg-paper-100 text-[#161513]" : "bg-darkroom-900 text-[#F4F1EA]"
+      className={`min-h-screen transition-colors ${
+        isDarkroom
+          ? "bg-darkroom-canvas text-darkroom-ink"
+          : "bg-paper-canvas text-paper-ink"
       }`}
     >
-      {/* Top Studio Header */}
-      {isDaylight ? (
-        <header className="sticky top-0 z-30 border-b border-paper-300 bg-paper-100/95 backdrop-blur-sm">
-          <div className="mx-auto flex h-16 max-w-[1320px] items-center justify-between px-6 lg:px-12">
+      {/* Top Studio Bar */}
+      <header
+        className={`sticky top-0 z-30 border-b ${
+          isDarkroom
+            ? "border-darkroom-border bg-darkroom-surface/95 backdrop-blur-sm"
+            : "border-paper-border bg-paper-card/95 backdrop-blur-sm"
+        }`}
+      >
+        <div className="mx-auto flex h-[53px] max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6">
+          {/* Left: Brand & Session Switcher */}
+          <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
-              onClick={() => setActiveTab("upload")}
-              className="focus:outline-none"
+              onClick={handleNewSession}
+              className="shrink-0 text-left focus:outline-none"
             >
-              <PickselLogo theme="light" size={28} />
+              <PickselLogo theme={isDarkroom ? "dark" : "light"} size={24} />
             </button>
 
-            <div className="flex items-center gap-6">
-              {activeSession && activeSession.totalPhotos > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("review")}
-                  className="text-xs font-medium text-[#161513] underline decoration-[#C8C2B6] underline-offset-4 hover:decoration-[#161513]"
-                >
-                  Lanjut ke Contact Sheet ({activeSession.totalPhotos})
-                </button>
-              )}
-
-              <Link
-                href="/ethics"
-                className="hidden text-xs text-[#524E47] hover:text-[#161513] sm:inline"
-              >
-                Etika &amp; Privasi
-              </Link>
-
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="inline-flex items-center gap-2 font-mono text-[11px] text-[#2E2C28] hover:text-vermilion-700"
-              >
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    engineStatus.online ? "bg-sage-600" : "bg-vermilion-600"
-                  }`}
-                />
-                <span>
-                  {engineMode === "browser" ? "LOKAL · BROWSER ENGINE" : "FASTAPI · PYTHON ML"}
-                </span>
-              </button>
-            </div>
-          </div>
-        </header>
-      ) : (
-        <header className="sticky top-0 z-30 border-b border-darkroom-700 bg-darkroom-850">
-          <div className="flex h-[52px] items-center justify-between gap-3 px-4 lg:px-5">
-            {/* Left: Bespoke Logo + Shoot Breadcrumb */}
-            <div className="flex min-w-0 items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setActiveTab("upload")}
-                className="shrink-0 focus:outline-none"
-              >
-                <PickselLogo theme="dark" size={26} />
-              </button>
-              <span className="hidden font-mono text-xs text-[#524E49] sm:inline">/</span>
-              {sessions.length > 0 ? (
+            {isDarkroom && sessions.length > 0 && (
+              <div className="hidden items-center gap-2 sm:flex">
+                <span className="text-darkroom-muted">/</span>
                 <select
+                  aria-label="Pilih sesi"
                   value={activeSession?.id ?? ""}
                   onChange={(e) => handleSelectSession(e.target.value)}
-                  aria-label="Pilih sesi"
-                  className="hidden max-w-[240px] truncate rounded border border-transparent bg-transparent py-1 text-xs text-[#C8C3BA] hover:border-darkroom-700 hover:bg-darkroom-800 sm:block"
+                  className="max-w-[220px] truncate rounded-[3px] border border-darkroom-border bg-darkroom-elevated px-2.5 py-1 font-mono text-[11px] text-darkroom-ink outline-none focus:border-vermilion-500"
                 >
                   {sessions.map((s) => (
-                    <option key={s.id} value={s.id} className="bg-darkroom-850 text-[#F4F1EA]">
-                      {s.name || `Sesi ${s.id}`} ({s.totalPhotos})
+                    <option key={s.id} value={s.id}>
+                      {s.name || `Sesi ${s.id.slice(0, 6)}`} ({s.totalPhotos})
                     </option>
                   ))}
                 </select>
-              ) : (
-                <span className="hidden truncate text-xs text-[#ABA59B] sm:inline">
-                  {activeSession?.name || activeSession?.id}
-                </span>
-              )}
-            </div>
+              </div>
+            )}
+          </div>
 
-            {/* Center: Hairline Tabs (matches FigCraft v2) */}
-            <nav className="flex h-full items-center gap-1 sm:gap-2">
-              {(
-                [
-                  ["upload", "Ingest"],
-                  ["review", "Contact Sheet"],
-                  ["export", "Seleksi Akhir"],
-                ] as Array<[ActiveTab, string]>
-              ).map(([tabKey, label]) => {
-                const active = activeTab === tabKey || (tabKey === "review" && activeTab === "progress");
-                const disabled = tabKey !== "upload" && !activeSession;
-                return (
-                  <button
-                    key={tabKey}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => setActiveTab(tabKey)}
-                    className={`flex h-full items-center border-b-2 px-3 text-xs transition disabled:opacity-35 ${
-                      active
-                        ? "border-vermilion-500 font-semibold text-[#F4F1EA]"
-                        : "border-transparent text-[#8E8880] hover:text-[#F4F1EA]"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Right: Engine Status + Settings + Export CTA */}
-            <div className="flex items-center gap-2.5">
+          {/* Center: Workspace Mode Tabs */}
+          {isDarkroom && activeSession ? (
+            <nav className="flex items-center gap-1 font-mono text-[11px]">
               <button
                 type="button"
                 onClick={handleNewSession}
-                className="hidden rounded border border-darkroom-700 px-2.5 py-1 text-[11px] text-[#ABA59B] hover:border-darkroom-600 hover:text-white md:inline-flex"
+                className="inline-flex items-center gap-1 rounded-[3px] px-2.5 py-1.5 text-darkroom-muted hover:text-darkroom-ink"
               >
-                + Sesi Baru
+                <Plus className="h-3.5 w-3.5" /> Ingest
               </button>
-
               <button
                 type="button"
-                onClick={() => setSettingsOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded border border-darkroom-700 bg-darkroom-800 px-2.5 py-1 font-mono text-[10px] text-sage-400 hover:border-darkroom-600"
-                title="Ubah mesin analisis atau sensitivitas"
+                onClick={() => setTab("review")}
+                className={`rounded-[3px] px-2.5 py-1.5 transition ${
+                  tab === "review"
+                    ? "bg-darkroom-elevated font-medium text-darkroom-ink"
+                    : "text-darkroom-muted hover:text-darkroom-ink"
+                }`}
               >
-                <SlidersHorizontal className="h-3 w-3 text-[#ABA59B]" />
-                <span className="hidden lg:inline">
-                  {engineMode === "browser" ? "LOKAL · BROWSER" : "FASTAPI ML"}
-                </span>
+                Contact Sheet
               </button>
-
               <button
                 type="button"
-                disabled={!activeSession}
-                onClick={() => setActiveTab("export")}
-                className="rounded bg-vermilion-600 px-3.5 py-1.5 text-xs font-semibold text-[#F4F1EA] transition hover:bg-vermilion-500 disabled:opacity-40"
+                onClick={() => setTab("export")}
+                className={`rounded-[3px] px-2.5 py-1.5 transition ${
+                  tab === "export"
+                    ? "bg-darkroom-elevated font-medium text-darkroom-ink"
+                    : "text-darkroom-muted hover:text-darkroom-ink"
+                }`}
               >
-                Ekspor {keepCount > 0 ? keepCount : ""}
+                Seleksi Akhir
               </button>
-            </div>
+            </nav>
+          ) : (
+            <nav className="hidden items-center gap-5 text-xs text-paper-muted sm:flex">
+              {sessions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleResumeSession(sessions[0])}
+                  className="hover:text-paper-ink"
+                >
+                  Ruang Kerja
+                </button>
+              )}
+              <Link href="/ethics" className="hover:text-paper-ink">
+                Dataset & Etika AI
+              </Link>
+            </nav>
+          )}
+
+          {/* Right: Engine Status, Settings, Export */}
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              title={`Model aktif: ${activeModelVersion}`}
+              className={`inline-flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1.5 font-mono text-[11px] transition ${
+                isDarkroom
+                  ? "border-darkroom-border bg-darkroom-elevated text-darkroom-ink hover:border-darkroom-muted"
+                  : "border-paper-border bg-paper-canvas text-paper-ink hover:border-paper-ink"
+              }`}
+            >
+              <Sliders className="h-3.5 w-3.5 text-vermilion-500" />
+              <span className="hidden md:inline">
+                {engineMode === "browser" ? "Lokal Browser" : "FastAPI ML"}
+              </span>
+            </button>
+
+            {isDarkroom && activeSession && (
+              <button
+                type="button"
+                onClick={() => setTab("export")}
+                className="inline-flex items-center gap-1.5 rounded-[3px] bg-vermilion-500 px-3 py-1.5 font-mono text-[11px] font-medium text-white hover:bg-vermilion-600"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Ekspor {keepCount}</span>
+              </button>
+            )}
           </div>
-        </header>
-      )}
+        </div>
+      </header>
 
-      {/* Offline Notice only when user explicitly selects FastAPI mode and server is off */}
-      {engineMode === "fastapi" && !engineStatus.online && (
-        <div className="border-b border-vermilion-600/40 bg-[#2A1A17] px-4 py-2 text-center text-xs text-[#F4D3CA]">
-          Backend FastAPI tidak terhubung di <code>http://127.0.0.1:8000</code>.{" "}
-          <button
-            type="button"
-            onClick={() => handleSwitchEngine("browser")}
-            className="ml-2 font-semibold underline"
-          >
-            Beralih ke Browser Local Engine
-          </button>
+      {/* Engine Warning Banner */}
+      {engineBanner && (
+        <div className="border-b border-vermilion-500/40 bg-vermilion-500/10 px-6 py-2 text-center font-mono text-xs text-vermilion-600">
+          {engineBanner}
         </div>
       )}
 
-      {/* Main Content */}
-      <main className="flex-1">
-        {activeTab === "upload" && (
+      {/* Active View — keyed by activeSession.id to guarantee zero cross-session state leaks! */}
+      <main>
+        {tab === "upload" && (
           <UploadView
             engineMode={engineMode}
-            activeSession={activeSession}
-            recentSessions={sessions}
-            onSessionReady={(s) => {
+            sessions={sessions}
+            onSessionReady={(s) => setActiveSession(s)}
+            onAnalysisStarted={(s) => {
               setActiveSession(s);
-              if (typeof window !== "undefined") window.localStorage.setItem(SESSION_STORAGE_KEY, s.id);
-              refreshSessions(engineMode, s.id, true);
+              setTab("progress");
+              void refreshSessions(engineMode);
             }}
-            onSelectSession={handleSelectSession}
-            onAnalysisStarted={(sid) => {
-              refreshSessions(engineMode, sid, true);
-              setActiveTab("progress");
-            }}
+            onResumeSession={handleResumeSession}
+            onSessionsChanged={() => void refreshSessions(engineMode)}
           />
         )}
 
-        {activeTab === "progress" && activeSession && (
+        {tab === "progress" && activeSession && (
           <AnalysisProgress
+            key={activeSession.id}
             engineMode={engineMode}
             sessionId={activeSession.id}
             onComplete={() => {
-              refreshSessions(engineMode, activeSession.id, true);
-              setRefreshToken((t) => t + 1);
-              setActiveTab("review");
+              setTab("review");
+              void refreshSessions(engineMode);
             }}
+            onOpenReviewNow={() => setTab("review")}
           />
         )}
 
-        {activeTab === "review" && activeSession && (
+        {tab === "review" && activeSession && (
           <ReviewWorkspace
+            key={activeSession.id}
             engineMode={engineMode}
             session={activeSession}
             refreshToken={refreshToken}
-            onSessionUpdated={(updated) => setActiveSession(updated)}
-            onGroupsUpdated={(counts: GroupCountsResponse) =>
-              setKeepCount(counts.decisions.keep ?? 0)
-            }
+            settingsOpen={settingsOpen}
             onOpenSettings={() => setSettingsOpen(true)}
+            onSessionUpdated={(s) => setActiveSession(s)}
+            onGroupsUpdated={handleGroupsUpdated}
+            onGoToExport={() => setTab("export")}
           />
         )}
 
-        {activeTab === "export" && activeSession && (
-          <FinalSelectionView engineMode={engineMode} sessionId={activeSession.id} />
+        {tab === "export" && activeSession && (
+          <FinalSelectionView
+            key={activeSession.id}
+            engineMode={engineMode}
+            sessionId={activeSession.id}
+            onBackToReview={() => setTab("review")}
+            onGroupsUpdated={handleGroupsUpdated}
+          />
         )}
       </main>
 
+      {/* Settings & Dual-Engine Drawer */}
       <SettingsDrawer
         open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
         engineMode={engineMode}
         onEngineModeChange={handleSwitchEngine}
+        fastapiOnline={fastapiOnline}
         session={activeSession}
-        onClose={() => setSettingsOpen(false)}
         onApplied={(updated) => {
           setActiveSession(updated);
-          setRefreshToken((t) => t + 1);
+          setRefreshToken((n) => n + 1);
         }}
       />
     </div>

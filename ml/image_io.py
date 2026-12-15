@@ -8,6 +8,7 @@ handles corrupt or unsupported files gracefully without crashing batches.
 from __future__ import annotations
 
 import csv
+import functools
 import io
 import os
 import tempfile
@@ -16,7 +17,7 @@ from typing import Any
 
 import cv2
 import numpy as np
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import ExifTags, Image, ImageOps, UnidentifiedImageError
 
 from ml import config
 
@@ -49,20 +50,174 @@ def iter_images(root_dir: Path) -> list[Path]:
     return sorted(files, key=lambda p: p.as_posix().lower())
 
 
+def extract_raw_preview_bytes(path: Path) -> bytes | None:
+    """Extract the largest embedded JPEG preview from a camera RAW file (CR2/CR3/NEF/ARW/DNG/RAF/ORF/RW2).
+
+    Mirrors how Aftershoot & Photo Mechanic cull RAW shoots at high speed without
+    slow full-sensor demosaicing. Falls back to optional ``rawpy`` when installed.
+    """
+    try:
+        import rawpy  # type: ignore
+
+        with rawpy.imread(str(path)) as raw:
+            try:
+                thumb = raw.extract_thumb()
+                if thumb.format == rawpy.ThumbFormat.JPEG and len(thumb.data) > 4096:
+                    return bytes(thumb.data)
+            except Exception:
+                pass
+            rgb = raw.postprocess(half_size=True, use_camera_wb=True)
+            buf = io.BytesIO()
+            Image.fromarray(rgb).save(buf, format="JPEG", quality=92)
+            return buf.getvalue()
+    except ImportError:
+        pass
+    except Exception:
+        pass
+
+    # Pure-Python fast scan for embedded JPEG SOI (FF D8 FF) ... EOI (FF D9) blocks.
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+
+    best_jpeg: bytes | None = None
+    best_len = 0
+    pos = 0
+    n = len(data)
+    while pos < n - 4:
+        start = data.find(b"\xff\xd8\xff", pos)
+        if start == -1:
+            break
+        # Find matching EOI starting at least 2KB ahead (skip tiny EXIF icons)
+        search_from = start + 2048
+        end = data.find(b"\xff\xd9", search_from)
+        if end == -1:
+            break
+        candidate_len = (end + 2) - start
+        if candidate_len > best_len and candidate_len < 30 * 1024 * 1024:
+            cand = data[start : end + 2]
+            try:
+                with Image.open(io.BytesIO(cand)) as probe:
+                    if probe.width >= 320 and probe.height >= 240:
+                        best_jpeg = cand
+                        best_len = candidate_len
+            except Exception:
+                pass
+        pos = end + 2
+
+    return best_jpeg
+
+
+def extract_exif_metadata(path: Path) -> tuple[str, str | None]:
+    """Extract concise camera EXIF summary and ISO capture timestamp (if present)."""
+    try:
+        if path.suffix.lower() in config.RAW_EXTENSIONS:
+            preview = extract_raw_preview_bytes(path)
+            if not preview:
+                return ("", None)
+            src: Any = io.BytesIO(preview)
+        else:
+            src = path
+
+        with Image.open(src) as img:
+            exif = img.getexif()
+            if not exif:
+                return ("", None)
+            tag_map = {ExifTags.TAGS.get(k, str(k)): v for k, v in exif.items()}
+            # Also inspect Exif SubIFD (0x8769) where ExposureTime/FNumber/ISO live
+            try:
+                sub = exif.get_ifd(0x8769)
+                for k, v in sub.items():
+                    tag_map[ExifTags.TAGS.get(k, str(k))] = v
+            except Exception:
+                pass
+
+            parts: list[str] = []
+            fl = tag_map.get("FocalLength")
+            if fl is not None:
+                try:
+                    fl_val = float(fl)
+                    if fl_val > 0:
+                        parts.append(f"{round(fl_val)}mm")
+                except Exception:
+                    pass
+
+            fn = tag_map.get("FNumber")
+            if fn is not None:
+                try:
+                    fn_val = float(fn)
+                    if fn_val > 0:
+                        parts.append(f"f/{fn_val:.1f}".rstrip("0").rstrip("."))
+                except Exception:
+                    pass
+
+            et = tag_map.get("ExposureTime")
+            if et is not None:
+                try:
+                    et_val = float(et)
+                    if et_val >= 0.5:
+                        parts.append(f"{et_val:.1f}s")
+                    elif et_val > 0:
+                        denom = round(1.0 / et_val)
+                        if denom > 0:
+                            parts.append(f"1/{denom}s")
+                except Exception:
+                    pass
+
+            iso = tag_map.get("ISOSpeedRatings") or tag_map.get("PhotographicSensitivity")
+            if iso is not None:
+                try:
+                    iso_val = int(iso[0] if isinstance(iso, (tuple, list)) else iso)
+                    if iso_val > 0:
+                        parts.append(f"ISO {iso_val}")
+                except Exception:
+                    pass
+
+            dt_raw = tag_map.get("DateTimeOriginal") or tag_map.get("DateTime")
+            captured_at: str | None = None
+            if isinstance(dt_raw, str) and len(dt_raw.strip()) >= 19:
+                cleaned = dt_raw.strip()
+                # Convert EXIF "YYYY:MM:DD HH:MM:SS" -> ISO-8601 "YYYY-MM-DDTHH:MM:SS"
+                if cleaned[4] == ":" and cleaned[7] == ":":
+                    captured_at = f"{cleaned[:4]}-{cleaned[5:7]}-{cleaned[8:10]}T{cleaned[11:19]}"
+                else:
+                    captured_at = cleaned
+
+            return (" · ".join(parts), captured_at)
+    except Exception:
+        return ("", None)
+
+
 def load_pil_image(path: Path) -> Image.Image:
-    """Open an image (JPG/PNG/HEIC), apply EXIF orientation, and convert to RGB.
+    """Open an image (JPG/PNG/WebP/HEIC/RAW preview), apply EXIF orientation, and convert to RGB.
 
     Raises:
         CorruptImageError: If the file cannot be decoded or has invalid dimensions.
     """
     if not path.is_file():
         raise CorruptImageError(f"Image file not found: {path}")
-    if path.suffix.lower() not in config.SUPPORTED_EXTENSIONS:
+    ext = path.suffix.lower()
+    if ext not in config.SUPPORTED_EXTENSIONS:
         raise CorruptImageError(f"Unsupported image extension '{path.suffix}': {path}")
-    if path.suffix.lower() == ".heic" and not HEIF_SUPPORTED:
+    if ext == ".heic" and not HEIF_SUPPORTED:
         raise CorruptImageError(f"HEIC support requires pillow-heif: {path}")
 
     try:
+        if ext in config.RAW_EXTENSIONS:
+            preview_bytes = extract_raw_preview_bytes(path)
+            if not preview_bytes:
+                raise CorruptImageError(
+                    f"Tidak menemukan embedded JPEG preview pada file RAW '{path.name}'."
+                )
+            with Image.open(io.BytesIO(preview_bytes)) as img:
+                img.load()
+                oriented = ImageOps.exif_transpose(img)
+                rgb = oriented.convert("RGB")
+                if rgb.width <= 0 or rgb.height <= 0:
+                    raise CorruptImageError(f"Image has invalid dimensions: {path}")
+                return rgb
+
         with Image.open(path) as img:
             img.load()
             oriented = ImageOps.exif_transpose(img)
@@ -72,7 +227,7 @@ def load_pil_image(path: Path) -> Image.Image:
             return rgb
     except CorruptImageError:
         raise
-    except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as exc:
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError) as exc:
         raise CorruptImageError(f"Failed to decode image '{path}': {exc}") from exc
 
 
@@ -164,16 +319,22 @@ def write_labels_csv_atomic(csv_path: Path, rows: list[dict[str, Any]]) -> None:
         raise
 
 
+@functools.lru_cache(maxsize=1)
+def _get_haar_face_detector() -> cv2.CascadeClassifier | None:
+    cascade_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
+    if not cascade_path.is_file():
+        return None
+    detector = cv2.CascadeClassifier(str(cascade_path))
+    return None if detector.empty() else detector
+
+
 def _detect_face_haar(rgb: np.ndarray) -> tuple[float, float, float, float] | None:
     """Detect the largest frontal face using OpenCV's bundled offline Haar cascade.
 
     Returns normalized ``(x, y, w, h)`` in ``[0, 1]`` or ``None`` if no face is found.
     """
-    cascade_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
-    if not cascade_path.is_file():
-        return None
-    detector = cv2.CascadeClassifier(str(cascade_path))
-    if detector.empty():
+    detector = _get_haar_face_detector()
+    if detector is None:
         return None
 
     h, w = rgb.shape[:2]
@@ -205,8 +366,9 @@ def _detect_saliency_center(rgb: np.ndarray) -> tuple[float, float]:
     log_amp = np.log(np.abs(fft) + 1e-6)
     phase = np.angle(fft)
     avg_log_amp = cv2.blur(log_amp, (3, 3))
-    spectral_residual = log_amp - avg_log_amp
+    spectral_residual = np.clip(log_amp - avg_log_amp, -20.0, 20.0)
     saliency = np.abs(np.fft.ifft2(np.exp(spectral_residual + 1j * phase))) ** 2
+    saliency = np.nan_to_num(saliency, nan=0.0, posinf=0.0, neginf=0.0)
     saliency = cv2.GaussianBlur(saliency.astype(np.float32), (9, 9), 2.5)
 
     # Blend gently with Sobel gradient magnitude so sharp textured subjects stand out.
@@ -228,6 +390,8 @@ def _detect_saliency_center(rgb: np.ndarray) -> tuple[float, float]:
     ys, xs = np.indices(mask.shape, dtype=np.float32)
     cx = float((xs * mask).sum() / total_weight) / max(1, mask.shape[1] - 1)
     cy = float((ys * mask).sum() / total_weight) / max(1, mask.shape[0] - 1)
+    if not (np.isfinite(cx) and np.isfinite(cy)):
+        return (0.5, 0.5)
     return (float(np.clip(cx, 0.0, 1.0)), float(np.clip(cy, 0.0, 1.0)))
 
 

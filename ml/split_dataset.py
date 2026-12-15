@@ -178,9 +178,9 @@ def verify_no_leakage(
     test_synthetic = sum(1 for r in test_rows if r["source"] != "real")
     val_synthetic = sum(1 for r in val_rows if r["source"] != "real")
 
-    train_sessions = {r["session_id"] for r in train_rows if r["session_id"]}
-    val_sessions = {r["session_id"] for r in val_rows if r["session_id"]}
-    test_sessions = {r["session_id"] for r in test_rows if r["session_id"]}
+    train_sessions = {r["session_id"] or "default_session" for r in train_rows}
+    val_sessions = {r["session_id"] or "default_session" for r in val_rows}
+    test_sessions = {r["session_id"] or "default_session" for r in test_rows}
 
     session_overlap = sorted(
         (train_sessions & val_sessions) | (train_sessions & test_sessions) | (val_sessions & test_sessions)
@@ -242,7 +242,7 @@ def split_dataset(
     for srow in synthetic_rows:
         sid = srow["session_id"] or "default_session"
         parent = srow["parent_image"]
-        parent_safe = (not parent) or (parent in train_real_paths and parent not in val_test_paths)
+        parent_safe = bool(parent) and (parent in train_real_paths and parent not in val_test_paths)
         session_safe = sid in split_sessions["train"] and sid not in split_sessions["val"] and sid not in split_sessions["test"]
 
         if session_safe and parent_safe:

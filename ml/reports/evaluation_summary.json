@@ -1,0 +1,119 @@
+{
+  "test_samples": 294,
+  "test_real_only_verified": true,
+  "best_model": "hist_gradient_boosting",
+  "top_test_model": "hist_gradient_boosting",
+  "best_overall_accuracy": 0.9483,
+  "best_macro_f1": 0.896,
+  "meets_85pct_target": true,
+  "model_comparison": [
+    {
+      "model_name": "hist_gradient_boosting",
+      "model_version": "hist_gradient_boosting_v1",
+      "test_samples": 294,
+      "overall_accuracy": 0.9483,
+      "exact_match_accuracy": 0.7517,
+      "macro_f1": 0.896,
+      "micro_f1": 0.8869,
+      "meets_85pct_target": true
+    },
+    {
+      "model_name": "random_forest",
+      "model_version": "random_forest_v1",
+      "test_samples": 294,
+      "overall_accuracy": 0.9456,
+      "exact_match_accuracy": 0.7551,
+      "macro_f1": 0.8912,
+      "micro_f1": 0.8802,
+      "meets_85pct_target": true
+    },
+    {
+      "model_name": "logistic_regression",
+      "model_version": "logistic_regression_v1",
+      "test_samples": 294,
+      "overall_accuracy": 0.9272,
+      "exact_match_accuracy": 0.6939,
+      "macro_f1": 0.8654,
+      "micro_f1": 0.8524,
+      "meets_85pct_target": true
+    },
+    {
+      "model_name": "svm_rbf",
+      "model_version": "svm_rbf_v1",
+      "test_samples": 294,
+      "overall_accuracy": 0.9259,
+      "exact_match_accuracy": 0.7143,
+      "macro_f1": 0.8472,
+      "micro_f1": 0.832,
+      "meets_85pct_target": true
+    },
+    {
+      "model_name": "baseline_rule",
+      "model_version": "baseline_rule_v1",
+      "test_samples": 294,
+      "overall_accuracy": 0.8952,
+      "exact_match_accuracy": 0.6054,
+      "macro_f1": 0.7061,
+      "micro_f1": 0.7475,
+      "meets_85pct_target": true
+    }
+  ],
+  "confusion_matrices": {
+    "blur": [
+      [
+        204,
+        4
+      ],
+      [
+        6,
+        80
+      ]
+    ],
+    "off_center": [
+      [
+        240,
+        0
+      ],
+      [
+        0,
+        54
+      ]
+    ],
+    "poor_quality": [
+      [
+        189,
+        28
+      ],
+      [
+        32,
+        45
+      ]
+    ],
+    "overexposed": [
+      [
+        251,
+        4
+      ],
+      [
+        0,
+        39
+      ]
+    ],
+    "underexposed": [
+      [
+        212,
+        0
+      ],
+      [
+        2,
+        80
+      ]
+    ]
+  },
+  "artifacts": {
+    "model_comparison_csv": "D:\\vscode\\antigravity\\picksel\\ml\\reports\\model_comparison.csv",
+    "per_class_metrics_csv": "D:\\vscode\\antigravity\\picksel\\ml\\reports\\per_class_metrics.csv",
+    "model_comparison_png": "D:\\vscode\\antigravity\\picksel\\ml\\reports\\model_comparison.png",
+    "confusion_matrices_png": "D:\\vscode\\antigravity\\picksel\\ml\\reports\\confusion_matrices_hist_gradient_boosting.png"
+  }
+}

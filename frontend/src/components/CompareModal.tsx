@@ -1,20 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ArrowLeftRight, X, ZoomIn, ZoomOut } from "lucide-react";
-import { getPhotoDetail, patchDecision } from "@/lib/engine/unifiedClient";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeftRight, Check, X, ZoomIn, ZoomOut } from "lucide-react";
 import {
-  CATEGORY_TEXT_COLORS,
   GROUP_LABELS,
   type DecisionStatus,
   type EngineMode,
   type GroupKey,
   type PhotoDetail,
 } from "@/lib/types";
+import { getPhotoDetail, patchDecision } from "@/lib/engine/unifiedClient";
+import { ZoomableImage, type ZoomPanState } from "./ZoomableImage";
 
 interface CompareModalProps {
   engineMode: EngineMode;
-  photoIds: [string, string] | null;
+  photoIds: [string, string];
   onClose: () => void;
   onDecisionChanged: (updated: PhotoDetail) => void;
 }
@@ -27,215 +27,242 @@ export function CompareModal({
 }: CompareModalProps) {
   const [pair, setPair] = useState<[PhotoDetail | null, PhotoDetail | null]>([null, null]);
   const [swapped, setSwapped] = useState(false);
-  const [syncZoom, setSyncZoom] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [syncedZoom, setSyncedZoom] = useState<ZoomPanState>({ zoom: 1, panX: 0, panY: 0 });
 
   useEffect(() => {
-    if (!photoIds) return;
     let active = true;
-    setSyncZoom(false);
-    Promise.all([
-      getPhotoDetail(engineMode, photoIds[0]),
-      getPhotoDetail(engineMode, photoIds[1]),
-    ]).then(([a, b]) => {
-      if (active) setPair([a, b]);
-    });
+    setLoading(true);
+    setError(null);
+    setPair([null, null]);
+    setSwapped(false);
+    setSyncedZoom({ zoom: 1, panX: 0, panY: 0 });
+
+    Promise.all([getPhotoDetail(engineMode, photoIds[0]), getPhotoDetail(engineMode, photoIds[1])])
+      .then(([a, b]) => {
+        if (active) {
+          setPair([a, b]);
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Gagal memuat pasangan foto.");
+          setLoading(false);
+        }
+      });
+
     return () => {
       active = false;
     };
-  }, [engineMode, photoIds]);
+  }, [engineMode, photoIds[0], photoIds[1]]);
 
-  const ordered: Array<PhotoDetail | null> = swapped ? [pair[1], pair[0]] : [pair[0], pair[1]];
+  const ordered: [PhotoDetail | null, PhotoDetail | null] = swapped
+    ? [pair[1], pair[0]]
+    : [pair[0], pair[1]];
 
-  async function decide(photo: PhotoDetail, status: DecisionStatus) {
-    const updated = await patchDecision(engineMode, photo.id, { status });
-    setPair(([a, b]) => [a?.id === updated.id ? updated : a, b?.id === updated.id ? updated : b]);
-    onDecisionChanged(updated);
-  }
+  const decide = async (slot: 0 | 1, status: DecisionStatus) => {
+    const target = ordered[slot];
+    if (!target || saving) return;
+    setSaving(true);
+    try {
+      const updated = await patchDecision(engineMode, target.id, { status });
+      setPair((prev) => [
+        prev[0]?.id === updated.id ? updated : prev[0],
+        prev[1]?.id === updated.id ? updated : prev[1],
+      ]);
+      onDecisionChanged(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal menyimpan keputusan.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const refState = useRef({ decide, onClose });
+  refState.current = { decide, onClose };
 
   useEffect(() => {
-    if (!photoIds) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-      else if (e.key === " ") {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+      if (e.key === "Escape") {
         e.preventDefault();
-        setSyncZoom((z) => !z);
-      } else if (e.key === "1" && ordered[0]) {
-        decide(ordered[0], "keep");
-      } else if (e.key === "2" && ordered[1]) {
-        decide(ordered[1], "keep");
+        refState.current.onClose();
+      } else if (e.key === "1") {
+        e.preventDefault();
+        void refState.current.decide(0, "keep");
+      } else if (e.key === "2") {
+        e.preventDefault();
+        void refState.current.decide(1, "keep");
+      } else if (e.key === " ") {
+        e.preventDefault();
+        setSyncedZoom((z) =>
+          z.zoom > 1.05 ? { zoom: 1, panX: 0, panY: 0 } : { zoom: 2.25, panX: 0, panY: 0 }
+        );
       }
-    }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
 
-  if (!photoIds) return null;
-
-  const lapA = ordered[0]?.features.laplacian_var_subject ?? 0;
-  const lapB = ordered[1]?.features.laplacian_var_subject ?? 0;
+  const lapA = ordered[0]?.features?.laplacian_var_subject ?? 0;
+  const lapB = ordered[1]?.features?.laplacian_var_subject ?? 0;
+  const sharperSlot: 0 | 1 | null =
+    lapA > 0 && lapB > 0 && Math.abs(lapA - lapB) > 5 ? (lapA > lapB ? 0 : 1) : null;
+  const deltaPct =
+    lapA > 0 && lapB > 0
+      ? Math.round((Math.abs(lapA - lapB) / Math.max(1, Math.min(lapA, lapB))) * 100)
+      : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-darkroom-950/98 backdrop-blur-sm">
+    <div
+      className="fixed inset-0 z-50 flex flex-col bg-darkroom-canvas/95 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+    >
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-darkroom-700 bg-darkroom-850 px-6 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-darkroom-border bg-darkroom-surface px-5 py-3">
         <div>
-          <h2 className="font-serif text-lg text-[#F4F1EA]">
-            Bandingkan A / B — Cek Fokus Burst
-          </h2>
-          <p className="font-mono text-[11px] text-[#8E8880]">
-            {ordered[0]?.filename ?? "..."} vs {ordered[1]?.filename ?? "..."} · [1] SIMPAN KIRI · [2] SIMPAN KANAN · [SPACE] SYNC ZOOM
+          <h3 className="text-sm font-medium text-darkroom-ink">
+            Mode Bandingkan A / B — Sinkron Pan & Zoom 1:1
+          </h3>
+          <p className="font-mono text-[10px] text-darkroom-muted">
+            [1] Simpan Kiri · [2] Simpan Kanan · [Space / Klik Mata] Sync Zoom 1:1 · [Esc] Tutup
           </p>
         </div>
-
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setSyncZoom((z) => !z)}
-            className={`inline-flex items-center gap-1.5 rounded border px-3 py-1.5 font-mono text-[11px] transition ${
-              syncZoom
-                ? "border-vermilion-500 bg-vermilion-600/20 text-[#F4F1EA]"
-                : "border-darkroom-600 bg-darkroom-750 text-[#C8C3BA] hover:text-white"
-            }`}
+            onClick={() =>
+              setSyncedZoom((z) =>
+                z.zoom > 1.05 ? { zoom: 1, panX: 0, panY: 0 } : { zoom: 2.25, panX: 0, panY: 0 }
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded-[3px] border border-darkroom-border bg-darkroom-elevated px-2.5 py-1.5 font-mono text-[11px] text-darkroom-ink hover:border-vermilion-500"
           >
-            {syncZoom ? <ZoomOut className="h-3.5 w-3.5" /> : <ZoomIn className="h-3.5 w-3.5" />}
-            {syncZoom ? "ZOOM 1:1 AKTIF" : "SYNC ZOOM 1:1"}
+            {syncedZoom.zoom > 1.05 ? <ZoomOut className="h-3.5 w-3.5" /> : <ZoomIn className="h-3.5 w-3.5" />}
+            {syncedZoom.zoom > 1.05
+              ? `Reset Zoom (${Math.round(syncedZoom.zoom * 100)}%)`
+              : "Sync Zoom 1:1"}
           </button>
-
           <button
             type="button"
-            onClick={() => setSwapped((s) => !s)}
-            className="inline-flex items-center gap-1.5 rounded border border-darkroom-600 bg-darkroom-750 px-3 py-1.5 font-mono text-[11px] text-[#F4F1EA] hover:bg-darkroom-700"
+            onClick={() => setSwapped((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-[3px] border border-darkroom-border bg-darkroom-elevated px-2.5 py-1.5 font-mono text-[11px] text-darkroom-ink hover:border-darkroom-muted"
           >
-            <ArrowLeftRight className="h-3.5 w-3.5" /> TUKAR POSISI
+            <ArrowLeftRight className="h-3.5 w-3.5" /> Tukar Posisi
           </button>
-
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-1 rounded border border-darkroom-700 bg-darkroom-850 px-3 py-1.5 font-mono text-[11px] text-[#ABA59B] hover:text-white"
+            className="inline-flex items-center gap-1 rounded-[3px] border border-darkroom-border px-2.5 py-1.5 font-mono text-[11px] text-darkroom-muted hover:text-darkroom-ink"
           >
-            <X className="h-3.5 w-3.5" /> TUTUP [ESC]
+            <X className="h-3.5 w-3.5" /> Tutup
           </button>
         </div>
       </div>
 
-      {/* Side-by-Side Stage */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 overflow-y-auto p-5 md:grid-cols-2">
-        {ordered.map((photo, idx) => {
-          const otherLap = idx === 0 ? lapB : lapA;
-          const myLap = idx === 0 ? lapA : lapB;
-          const sharpnessDeltaPct =
-            otherLap > 1 && myLap > otherLap * 1.15
-              ? Math.round(((myLap - otherLap) / otherLap) * 100)
-              : null;
-
-          const borderClass =
-            photo?.decision.status === "keep"
-              ? "border-sage-600"
-              : photo?.decision.status === "reject"
-                ? "border-[#8A301B]"
-                : sharpnessDeltaPct !== null
-                  ? "border-sage-600/70"
-                  : "border-darkroom-700";
-
-          const effCat = (photo?.effectiveCategory ?? "pending") as GroupKey;
-
-          return (
-            <div
-              key={photo?.id ?? idx}
-              className={`flex flex-col overflow-hidden rounded-md border-2 bg-darkroom-800 ${borderClass}`}
-            >
-              {!photo ? (
-                <div className="flex flex-1 items-center justify-center p-10 font-mono text-xs text-[#757068]">
-                  MEMUAT FOTO...
-                </div>
-              ) : (
-                <>
-                  {/* Card Header */}
-                  <div className="flex items-center justify-between border-b border-darkroom-700 px-4 py-3 font-mono">
-                    <span className="truncate text-xs font-semibold text-[#F4F1EA]">
-                      {idx === 0 ? "A" : "B"} · {photo.filename}
+      {/* Body */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 p-4 md:grid-cols-2">
+        {error ? (
+          <div className="col-span-full flex items-center justify-center text-xs text-vermilion-500">
+            {error}
+          </div>
+        ) : loading ? (
+          <div className="col-span-full flex items-center justify-center font-mono text-xs text-darkroom-muted">
+            MEMUAT FOTO RESOLUSI PENUH...
+          </div>
+        ) : (
+          ([0, 1] as const).map((slot) => {
+            const p = ordered[slot];
+            if (!p) return null;
+            const isSharper = sharperSlot === slot;
+            return (
+              <div
+                key={p.id}
+                className={`flex min-h-0 flex-col overflow-hidden rounded-[3px] border bg-darkroom-surface ${
+                  isSharper ? "border-sage-500/80" : "border-darkroom-border"
+                }`}
+              >
+                <div className="flex items-center justify-between border-b border-darkroom-border px-3.5 py-2">
+                  <div className="min-w-0">
+                    <span className="font-mono text-xs font-medium text-darkroom-ink">
+                      {slot === 0 ? "A" : "B"} · {p.filename}
                     </span>
-                    <span
-                      className={`text-[11px] font-semibold uppercase ${
-                        sharpnessDeltaPct !== null
-                          ? "text-sage-400"
-                          : CATEGORY_TEXT_COLORS[effCat] ?? "text-[#8E8880]"
+                    <span className="ml-2 font-mono text-[10px] text-darkroom-muted">
+                      {GROUP_LABELS[p.effectiveCategory as GroupKey] ?? p.effectiveCategory}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {isSharper && deltaPct > 0 && (
+                      <span className="rounded-[2px] bg-sage-600/20 px-1.5 py-0.5 font-mono text-[10px] text-sage-400">
+                        +{deltaPct}% Lebih Tajam
+                      </span>
+                    )}
+                    {p.eyesClosed && (
+                      <span className="rounded-[2px] bg-vermilion-500/20 px-1.5 py-0.5 font-mono text-[10px] text-vermilion-500">
+                        Mata Tertutup
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Synchronized Zoom & Pan Canvas */}
+                <div className="min-h-0 flex-1">
+                  <ZoomableImage
+                    src={p.originalUrl}
+                    alt={p.filename}
+                    state={syncedZoom}
+                    onChange={setSyncedZoom}
+                  />
+                </div>
+
+                {/* Metrics & Actions */}
+                <div className="border-t border-darkroom-border bg-darkroom-surface p-3">
+                  <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-darkroom-muted">
+                    <span>
+                      Laplacian {(p.features?.laplacian_var_subject ?? 0).toFixed(1)} · Tenengrad{" "}
+                      {(p.features?.tenengrad_subject ?? 0).toFixed(0)}
+                    </span>
+                    <span>{p.exifSummary || `${p.width}×${p.height}`}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void decide(slot, "keep")}
+                      className={`flex flex-1 items-center justify-center gap-1.5 rounded-[3px] border py-2 text-xs font-medium transition ${
+                        p.decision.status === "keep"
+                          ? "border-sage-500 bg-sage-600 text-white"
+                          : "border-darkroom-border bg-darkroom-elevated text-darkroom-ink hover:border-sage-500"
                       }`}
                     >
-                      {sharpnessDeltaPct !== null
-                        ? `+${sharpnessDeltaPct}% LEBIH TAJAM · ${GROUP_LABELS[effCat]}`
-                        : GROUP_LABELS[effCat]}
-                    </span>
-                  </div>
-
-                  {/* Image Canvas */}
-                  <div className="flex flex-1 items-center justify-center overflow-auto bg-darkroom-900 p-3">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={photo.originalUrl}
-                      alt={photo.filename}
-                      onClick={() => setSyncZoom((z) => !z)}
-                      className={`cursor-zoom-in transition-transform duration-200 ${
-                        syncZoom
-                          ? "max-h-none max-w-none scale-150 cursor-zoom-out"
-                          : "max-h-[58vh] w-auto object-contain"
+                      <Check className="h-3.5 w-3.5" />
+                      [{slot + 1}] Simpan Foto {slot === 0 ? "Kiri" : "Kanan"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void decide(slot, "reject")}
+                      className={`flex items-center justify-center gap-1 rounded-[3px] border px-3.5 py-2 text-xs font-medium transition ${
+                        p.decision.status === "reject"
+                          ? "border-vermilion-500 bg-vermilion-500 text-white"
+                          : "border-darkroom-border bg-darkroom-elevated text-darkroom-muted hover:border-vermilion-500 hover:text-darkroom-ink"
                       }`}
-                    />
+                    >
+                      <X className="h-3.5 w-3.5" /> Tolak
+                    </button>
                   </div>
-
-                  {/* Metrics + Pick Controls */}
-                  <div className="space-y-3 border-t border-darkroom-700 bg-darkroom-800 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] tabular-nums">
-                      <span
-                        className={
-                          sharpnessDeltaPct !== null
-                            ? "font-semibold text-sage-400"
-                            : photo.flags.blur
-                              ? "font-semibold text-[#D9A14A]"
-                              : "text-[#C8C3BA]"
-                        }
-                      >
-                        LAPLACIAN {(photo.features.laplacian_var_subject ?? 0).toFixed(1)}
-                      </span>
-                      <span className="text-[#C8C3BA]">
-                        TENENGRAD {(photo.features.tenengrad_subject ?? 0).toFixed(0)}
-                      </span>
-                      <span className="text-[#8E8880]">
-                        {photo.exifSummary || `${photo.width}×${photo.height}px`}
-                      </span>
-                    </div>
-
-                    <div className="flex gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => decide(photo, "keep")}
-                        className={`flex-1 rounded py-2.5 text-xs font-semibold transition ${
-                          photo.decision.status === "keep"
-                            ? "bg-sage-600 text-[#F4F1EA]"
-                            : "border border-darkroom-600 bg-darkroom-750 text-[#C8C3BA] hover:border-sage-600 hover:text-white"
-                        }`}
-                      >
-                        Simpan Foto {idx === 0 ? "Kiri (1)" : "Kanan (2)"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => decide(photo, "reject")}
-                        className={`rounded px-5 py-2.5 text-xs font-semibold transition ${
-                          photo.decision.status === "reject"
-                            ? "bg-[#B9381C] text-[#F4F1EA]"
-                            : "border border-darkroom-600 bg-darkroom-750 text-[#ABA59B] hover:border-[#8A301B] hover:text-[#E8B4A8]"
-                        }`}
-                      >
-                        Tolak
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          );
-        })}
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
     </div>
   );

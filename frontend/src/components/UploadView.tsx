@@ -2,424 +2,639 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  FolderOpen,
+  HardDrive,
+  ImagePlus,
+  Loader2,
+  Play,
+  Sparkles,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import {
+  applyStrictnessOffset,
+  SHOOT_PRESETS,
+  type CullingMode,
+  type EngineMode,
+  type SessionRecord,
+  type SessionSettings,
+  type ShootPreset,
+  type StrictnessLevel,
+} from "@/lib/types";
 import {
   createAndRunDemoShoot,
   createSession,
+  deleteSession,
   ingestFiles,
+  ingestFolderHandles,
+  isSupportedBrowserFile,
   startAnalysis,
 } from "@/lib/engine/unifiedClient";
-import type { EngineMode, SessionRecord } from "@/lib/types";
 
 interface UploadViewProps {
   engineMode: EngineMode;
-  activeSession: SessionRecord | null;
-  recentSessions: SessionRecord[];
+  sessions: SessionRecord[];
   onSessionReady: (session: SessionRecord) => void;
-  onSelectSession: (sessionId: string) => void;
-  onAnalysisStarted: (sessionId: string) => void;
+  onAnalysisStarted: (session: SessionRecord) => void;
+  onResumeSession: (session: SessionRecord) => void;
+  onSessionsChanged: () => void;
 }
 
-interface FileStatus {
-  name: string;
-  status: "queued" | "uploading" | "accepted" | "rejected";
+interface QueuedFile {
+  id: string;
+  file: File;
+  status: "queued" | "uploaded" | "rejected";
   reason?: string;
 }
 
-const CHUNK_SIZE = 20;
+/** Recursively extract files from DataTransferItemList (supports dragged folders!). */
+async function extractDroppedFiles(items: DataTransferItemList): Promise<File[]> {
+  const out: File[] = [];
+
+  const readEntry = async (entry: FileSystemEntry): Promise<void> => {
+    if (entry.isFile) {
+      await new Promise<void>((resolve) => {
+        (entry as FileSystemFileEntry).file(
+          (f) => {
+            out.push(f);
+            resolve();
+          },
+          () => resolve()
+        );
+      });
+    } else if (entry.isDirectory) {
+      const reader = (entry as FileSystemDirectoryEntry).createReader();
+      await new Promise<void>((resolve) => {
+        const readBatch = () => {
+          reader.readEntries(
+            async (entries) => {
+              if (entries.length === 0) {
+                resolve();
+                return;
+              }
+              for (const child of entries) {
+                await readEntry(child);
+              }
+              readBatch();
+            },
+            () => resolve()
+          );
+        };
+        readBatch();
+      });
+    }
+  };
+
+  const entries: FileSystemEntry[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const entry = items[i].webkitGetAsEntry?.();
+    if (entry) entries.push(entry);
+  }
+  for (const e of entries) {
+    await readEntry(e);
+  }
+  return out;
+}
+
+/** Recursively walk a FileSystemDirectoryHandle for Zero-Copy folder ingest. */
+async function collectDirectoryHandles(
+  dir: FileSystemDirectoryHandle
+): Promise<Array<{ handle: FileSystemFileHandle; filename: string; size: number; lastModified: number }>> {
+  const out: Array<{ handle: FileSystemFileHandle; filename: string; size: number; lastModified: number }> = [];
+  const walk = async (handle: FileSystemDirectoryHandle) => {
+    // @ts-expect-error FileSystemDirectoryHandle async iterator is standard in Chromium
+    for await (const [, entry] of handle.entries()) {
+      if (entry.kind === "file") {
+        const fh = entry as FileSystemFileHandle;
+        if (!isSupportedBrowserFile(fh.name)) continue;
+        const file = await fh.getFile();
+        out.push({
+          handle: fh,
+          filename: fh.name,
+          size: file.size,
+          lastModified: file.lastModified,
+        });
+      } else if (entry.kind === "directory") {
+        await walk(entry as FileSystemDirectoryHandle);
+      }
+    }
+  };
+  await walk(dir);
+  return out;
+}
 
 export function UploadView({
   engineMode,
-  activeSession,
-  recentSessions,
+  sessions,
   onSessionReady,
-  onSelectSession,
   onAnalysisStarted,
+  onResumeSession,
+  onSessionsChanged,
 }: UploadViewProps) {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const folderInputRef = useRef<HTMLInputElement>(null);
+  const [queue, setQueue] = useState<QueuedFile[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [uploadStats, setUploadStats] = useState<{ done: number; total: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const [isDragging, setIsDragging] = useState(false);
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [fileStatuses, setFileStatuses] = useState<FileStatus[]>([]);
-  const [isUploading, setIsUploading] = useState(false);
-  const [isRunningDemo, setIsRunningDemo] = useState(false);
-  const [uploadedCount, setUploadedCount] = useState(0);
-  const [acceptedTotal, setAcceptedTotal] = useState(0);
-  const [rejectedItems, setRejectedItems] = useState<Array<{ filename: string; reason: string }>>([]);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // Aftershoot-style Pre-Cull Setup
+  const [shootPreset, setShootPreset] = useState<Exclude<ShootPreset, "custom">>("wedding");
+  const [cullingMode, setCullingMode] = useState<CullingMode>("automated");
+  const [strictness, setStrictness] = useState<StrictnessLevel>("balanced");
 
-  function addFiles(incoming: FileList | File[]) {
-    const arr = Array.from(incoming).filter((f) => f.size >= 0);
-    if (arr.length === 0) return;
-    setSelectedFiles((prev) => [...prev, ...arr]);
-    setFileStatuses((prev) => [
-      ...prev,
-      ...arr.map((f) => ({ name: f.name, status: "queued" as const })),
-    ]);
-    setErrorMsg(null);
-  }
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const folderInputRef = useRef<HTMLInputElement | null>(null);
 
-  function handleDrop(e: React.DragEvent<HTMLDivElement>) {
+  const supportsZeroCopyDir =
+    engineMode === "browser" &&
+    typeof window !== "undefined" &&
+    typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === "function";
+
+  const buildInitialSettings = (): SessionSettings => {
+    const preset = SHOOT_PRESETS[shootPreset];
+    return {
+      shootPreset,
+      cullingMode,
+      strictness,
+      compositionMode: preset.compositionMode,
+      duplicateThreshold: preset.duplicateThreshold,
+      thresholds: applyStrictnessOffset(preset.thresholds, strictness),
+    };
+  };
+
+  const addFiles = (files: FileList | File[]) => {
+    const incoming = Array.from(files).map((file, idx) => ({
+      id: `${file.name}-${file.size}-${Date.now()}-${idx}`,
+      file,
+      status: "queued" as const,
+    }));
+    if (incoming.length === 0) return;
+    setError(null);
+    setQueue((prev) => [...prev, ...incoming]);
+  };
+
+  const handleDrop = async (e: React.DragEvent) => {
     e.preventDefault();
-    setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+    setDragging(false);
+    if (e.dataTransfer.items && e.dataTransfer.items.length > 0) {
+      const files = await extractDroppedFiles(e.dataTransfer.items);
+      if (files.length > 0) {
+        addFiles(files);
+        return;
+      }
+    }
+    if (e.dataTransfer.files?.length) {
       addFiles(e.dataTransfer.files);
     }
-  }
+  };
 
-  function clearQueue() {
-    if (isUploading) return;
-    setSelectedFiles([]);
-    setFileStatuses([]);
-    setUploadedCount(0);
-    setAcceptedTotal(0);
-    setRejectedItems([]);
-    setErrorMsg(null);
-  }
-
-  async function handleDemoShoot() {
-    if (isRunningDemo || isUploading) return;
-    setIsRunningDemo(true);
-    setErrorMsg(null);
+  const handleZeroCopyFolderOpen = async () => {
+    const picker = (
+      window as unknown as { showDirectoryPicker?: (opts?: unknown) => Promise<FileSystemDirectoryHandle> }
+    ).showDirectoryPicker;
+    if (!picker) return;
+    setFolderBusy(true);
+    setError(null);
     try {
-      const demoSession = await createAndRunDemoShoot(engineMode);
-      onSessionReady(demoSession);
-      onAnalysisStarted(demoSession.id);
+      const dirHandle = await picker({ mode: "read" });
+      const entries = await collectDirectoryHandles(dirHandle);
+      if (entries.length === 0) {
+        setError(
+          `Tidak ditemukan foto (JPG/PNG/WebP/RAW) di dalam folder "${dirHandle.name}".`
+        );
+        return;
+      }
+      const settings = buildInitialSettings();
+      const session = await createSession("browser", `${dirHandle.name} (${entries.length} foto)`, settings, true);
+      await ingestFolderHandles(session.id, entries);
+      await startAnalysis("browser", session.id);
+      onAnalysisStarted({ ...session, totalPhotos: entries.length, status: "running" });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Gagal memuat Demo Shoot.");
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setError(err instanceof Error ? err.message : "Gagal membuka folder lokal.");
     } finally {
-      setIsRunningDemo(false);
+      setFolderBusy(false);
     }
-  }
+  };
 
-  async function startUploadAndAnalyze() {
-    if (selectedFiles.length === 0 || isUploading) return;
-    setIsUploading(true);
-    setErrorMsg(null);
-    setUploadedCount(0);
-    setAcceptedTotal(0);
-    setRejectedItems([]);
+  const handleStartUploadAndAnalyze = async () => {
+    if (queue.length === 0) return;
+    setBusy(true);
+    setError(null);
+    setUploadStats({ done: 0, total: queue.length });
 
     try {
-      let session = activeSession;
-      if (!session || session.totalPhotos > 0) {
-        const folderHint =
-          (selectedFiles[0] as File & { webkitRelativePath?: string }).webkitRelativePath?.split("/")[0] ||
-          undefined;
-        session = await createSession(engineMode, folderHint);
-        onSessionReady(session);
+      const firstPath = (queue[0].file as File & { webkitRelativePath?: string }).webkitRelativePath;
+      const folderName = firstPath?.includes("/") ? firstPath.split("/")[0] : undefined;
+      const settings = buildInitialSettings();
+      const session = await createSession(engineMode, folderName, settings);
+      onSessionReady(session);
+
+      const CHUNK_SIZE = 25;
+      let acceptedTotal = 0;
+      const nextQueue = [...queue];
+
+      for (let i = 0; i < queue.length; i += CHUNK_SIZE) {
+        const slice = queue.slice(i, i + CHUNK_SIZE);
+        const result = await ingestFiles(
+          engineMode,
+          session.id,
+          slice.map((q) => q.file)
+        );
+        acceptedTotal += result.acceptedCount;
+
+        // Match rejected filenames carefully per chunk (avoids cross-folder basename collisions)
+        const rejectedReasons = new Map<string, string[]>();
+        for (const r of result.rejected) {
+          const arr = rejectedReasons.get(r.filename) ?? [];
+          arr.push(r.reason);
+          rejectedReasons.set(r.filename, arr);
+        }
+
+        for (let j = 0; j < slice.length; j++) {
+          const reasons = rejectedReasons.get(slice[j].file.name);
+          if (reasons && reasons.length > 0) {
+            const reason = reasons.shift();
+            nextQueue[i + j] = { ...slice[j], status: "rejected", reason };
+          } else {
+            nextQueue[i + j] = { ...slice[j], status: "uploaded" };
+          }
+        }
+        setQueue([...nextQueue]);
+        setUploadStats({ done: Math.min(queue.length, i + slice.length), total: queue.length });
       }
 
-      let totalAccepted = 0;
-      const allRejected: Array<{ filename: string; reason: string }> = [];
-
-      for (let start = 0; start < selectedFiles.length; start += CHUNK_SIZE) {
-        const chunk = selectedFiles.slice(start, start + CHUNK_SIZE);
-
-        setFileStatuses((prev) =>
-          prev.map((item, idx) =>
-            idx >= start && idx < start + chunk.length ? { ...item, status: "uploading" } : item
-          )
-        );
-
-        const result = await ingestFiles(engineMode, session.id, chunk);
-        totalAccepted += result.acceptedCount;
-        allRejected.push(...result.rejected);
-
-        const rejectedMap = new Map(result.rejected.map((r) => [r.filename, r.reason]));
-
-        setFileStatuses((prev) =>
-          prev.map((item, idx) => {
-            if (idx < start || idx >= start + chunk.length) return item;
-            const rejReason = rejectedMap.get(item.name);
-            if (rejReason) return { ...item, status: "rejected", reason: rejReason };
-            return { ...item, status: "accepted" };
-          })
-        );
-
-        setUploadedCount(Math.min(selectedFiles.length, start + chunk.length));
-        setAcceptedTotal(totalAccepted);
-        setRejectedItems([...allRejected]);
-      }
-
-      if (totalAccepted === 0) {
-        setErrorMsg("Tidak ada file gambar valid yang berhasil diproses. Periksa format file Anda.");
-        setIsUploading(false);
+      if (acceptedTotal === 0) {
+        setError("Tidak ada file gambar valid yang berhasil diproses. Periksa format file Anda.");
+        setBusy(false);
         return;
       }
 
       await startAnalysis(engineMode, session.id);
-      onAnalysisStarted(session.id);
+      onAnalysisStarted({ ...session, totalPhotos: acceptedTotal, status: "running" });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Gagal memproses foto.");
+      setError(err instanceof Error ? err.message : "Gagal memproses foto.");
     } finally {
-      setIsUploading(false);
+      setBusy(false);
     }
-  }
+  };
 
-  const uploadPct =
-    selectedFiles.length > 0 ? Math.round((uploadedCount / selectedFiles.length) * 100) : 0;
+  const handleDemoShoot = async () => {
+    setDemoBusy(true);
+    setError(null);
+    try {
+      const session = await createAndRunDemoShoot(engineMode, buildInitialSettings());
+      onAnalysisStarted(session);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal memuat Demo Shoot.");
+    } finally {
+      setDemoBusy(false);
+    }
+  };
+
+  const handleDeleteSession = async (e: React.MouseEvent, sessionId: string) => {
+    e.stopPropagation();
+    if (!window.confirm("Hapus sesi ini dari penyimpanan lokal Picksel? File asli di komputer Anda tidak ikut terhapus.")) {
+      return;
+    }
+    try {
+      await deleteSession(engineMode, sessionId);
+      onSessionsChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal menghapus sesi.");
+    }
+  };
+
+  const activePreset = SHOOT_PRESETS[shootPreset];
 
   return (
-    <div className="mx-auto max-w-[1320px] px-6 py-10 lg:px-12 lg:py-12 space-y-12 text-[#161513]">
-      {/* Editorial 2-Column Ingest Hero */}
-      <section className="grid items-center gap-12 lg:grid-cols-[1.05fr_1fr]">
-        {/* Left Editorial Column */}
+    <div className="mx-auto max-w-6xl px-6 py-10">
+      <div className="grid items-start gap-10 lg:grid-cols-[1.05fr_0.95fr]">
+        {/* Left Editorial Pitch & Aftershoot Pre-Cull Setup */}
         <div className="space-y-6">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-vermilion-700">
-            + ALAT SELEKSI TAHAP AWAL UNTUK FOTOGRAFER
-          </p>
+          <div className="space-y-3">
+            <span className="inline-block font-mono text-[11px] uppercase tracking-[0.14em] text-vermilion-600">
+              AI Photo Culling · 100% Lokal di Perangkat
+            </span>
+            <h1 className="font-serif text-4xl leading-[1.12] tracking-[-0.02em] text-paper-ink sm:text-5xl">
+              Kurasi ribuan foto klien secepat studio, tanpa mengunggah ke cloud.
+            </h1>
+            <p className="max-w-xl text-sm leading-relaxed text-paper-muted">
+              Deteksi otomatis ketajaman 1:1 di mata, mata tertutup (kedip), pengelompokan burst/duplikat,
+              dan ekspor sidecar <code className="font-mono text-paper-ink">.xmp</code> langsung untuk Adobe Lightroom & Capture One.
+            </p>
+          </div>
 
-          <h1 className="font-serif text-4xl leading-[1.14] tracking-tight text-[#161513] sm:text-5xl">
-            Kurasi ratusan foto klien tanpa mengunggah ke cloud.
-          </h1>
+          {/* Aftershoot Pre-Cull Setup Box */}
+          <div className="space-y-4 rounded-[4px] border border-paper-border bg-paper-card p-5">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-paper-muted">
+                1. Pilih Jenis Pemotretan (Preset AI)
+              </span>
+              <span className="font-mono text-[10px] text-vermilion-600">
+                {activePreset.label}
+              </span>
+            </div>
 
-          <p className="max-w-xl text-[15px] leading-[1.7] text-[#524E47]">
-            Picksel menilai ketajaman area subjek, eksposur, kebisingan ISO, dan komposisi langsung
-            di perangkat Anda. Foto asli tetap aman di folder lokal dan setiap keputusan AI dapat
-            Anda timpa.
-          </p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {(Object.keys(SHOOT_PRESETS) as Array<Exclude<ShootPreset, "custom">>).map((key) => {
+                const p = SHOOT_PRESETS[key];
+                const active = shootPreset === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setShootPreset(key)}
+                    className={`rounded-[3px] border px-2.5 py-2 text-left text-xs transition ${
+                      active
+                        ? "border-paper-ink bg-paper-ink text-white"
+                        : "border-paper-border bg-paper-canvas text-paper-ink hover:border-paper-ink/50"
+                    }`}
+                  >
+                    <div className="font-medium">{p.label}</div>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-paper-muted">{activePreset.shortDesc}</p>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+            {/* Culling Mode & Strictness */}
+            <div className="grid gap-3 border-t border-paper-border pt-3.5 sm:grid-cols-2">
+              <div>
+                <span className="block font-mono text-[10px] uppercase tracking-wider text-paper-muted">
+                  2. Mode Culling
+                </span>
+                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setCullingMode("automated")}
+                    className={`rounded-[3px] border px-2 py-1.5 text-left text-[11px] transition ${
+                      cullingMode === "automated"
+                        ? "border-vermilion-600 bg-vermilion-600/10 font-medium text-paper-ink"
+                        : "border-paper-border bg-paper-canvas text-paper-muted"
+                    }`}
+                  >
+                    AI Otomatis
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCullingMode("assisted")}
+                    className={`rounded-[3px] border px-2 py-1.5 text-left text-[11px] transition ${
+                      cullingMode === "assisted"
+                        ? "border-vermilion-600 bg-vermilion-600/10 font-medium text-paper-ink"
+                        : "border-paper-border bg-paper-canvas text-paper-muted"
+                    }`}
+                  >
+                    AI Berbantu
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <span className="block font-mono text-[10px] uppercase tracking-wider text-paper-muted">
+                  3. Keketatan Seleksi
+                </span>
+                <div className="mt-1.5 grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      ["lenient", "Longgar"],
+                      ["balanced", "Seimbang"],
+                      ["strict", "Ketat"],
+                    ] as Array<[StrictnessLevel, string]>
+                  ).map(([lvl, label]) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setStrictness(lvl)}
+                      className={`rounded-[3px] border py-1.5 font-mono text-[10px] transition ${
+                        strictness === lvl
+                          ? "border-paper-ink bg-paper-ink text-white"
+                          : "border-paper-border bg-paper-canvas text-paper-muted"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Primary Actions */}
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
-              disabled={isRunningDemo || isUploading}
-              onClick={handleDemoShoot}
-              className="inline-flex h-11 items-center gap-2 rounded-md bg-[#161513] px-6 text-[13px] font-semibold text-paper-100 transition hover:bg-[#2B2926] disabled:opacity-50"
+              disabled={demoBusy || busy || folderBusy}
+              onClick={() => void handleDemoShoot()}
+              className="inline-flex items-center gap-2 rounded-[3px] bg-paper-ink px-4 py-2.5 text-xs font-medium text-white transition hover:bg-vermilion-600 disabled:opacity-50"
             >
-              {isRunningDemo && <Loader2 className="h-4 w-4 animate-spin" />}
-              {isRunningDemo ? "Menyiapkan 12 Foto Studio..." : "Buka Demo Shoot (12 Foto)"}
+              {demoBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              {demoBusy ? "Menyiapkan Demo..." : "Buka Demo Shoot (12 Foto Studio)"}
             </button>
 
             <Link
               href="/ethics"
-              className="inline-flex h-11 items-center rounded-md border border-[#C8C2B6] bg-paper-100 px-5 text-[13px] font-medium text-[#161513] transition hover:border-[#8A8479] hover:bg-paper-200"
+              className="inline-flex items-center gap-1.5 rounded-[3px] border border-paper-border bg-paper-card px-4 py-2.5 text-xs font-medium text-paper-ink transition hover:border-paper-ink"
             >
-              Baca Batasan &amp; Etika AI
+              Dataset, Training & Etika AI
             </Link>
           </div>
-
-          {/* Optical Exposure Scale Rule */}
-          <div className="border-t border-paper-300 pt-4 font-mono text-[11px] tracking-wide text-[#6E6960]">
-            <span>-2 · · -1 · · 0 · · +1 · · +2 EV</span>
-            <span className="mx-3 text-[#C8C2B6]">|</span>
-            <span>{engineMode === "fastapi" ? "JPG · PNG · HEIC" : "JPG · PNG · WEBP"}</span>
-            <span className="mx-3 text-[#C8C2B6]">|</span>
-            <span>NON-DESTRUKTIF</span>
-          </div>
         </div>
 
-        {/* Right Viewfinder Dropzone */}
-        <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setIsDragging(true);
-          }}
-          onDragLeave={() => setIsDragging(false)}
-          onDrop={handleDrop}
-          className={`relative flex min-h-[390px] flex-col items-center justify-center rounded-lg border bg-white p-8 text-center transition ${
-            isDragging
-              ? "border-vermilion-600 bg-[#FFF9F6] shadow-sm"
-              : "border-paper-300 hover:border-[#B5AFA2]"
-          }`}
-        >
-          {/* 4 Symmetrical Optical Viewfinder Registration Brackets */}
-          <span className="pointer-events-none absolute left-5 top-5 h-5 w-5 border-l-2 border-t-2 border-vermilion-600" />
-          <span className="pointer-events-none absolute right-5 top-5 h-5 w-5 border-r-2 border-t-2 border-vermilion-600" />
-          <span className="pointer-events-none absolute bottom-5 left-5 h-5 w-5 border-b-2 border-l-2 border-[#161513]" />
-          <span className="pointer-events-none absolute bottom-5 right-5 h-5 w-5 border-b-2 border-r-2 border-[#161513]" />
-
-          <p className="font-mono text-[11px] tracking-[0.08em] text-[#6E6960]">
-            [ INGEST SESI BARU · HINGGA 500+ FOTO ]
-          </p>
-
-          <h2 className="mt-4 font-serif text-2xl text-[#161513]">
-            Tarik folder foto atau kartu SD ke sini
-          </h2>
-
-          <p className="mt-3 max-w-sm text-[13px] leading-relaxed text-[#635E56]">
-            {engineMode === "browser"
-              ? "Analisis berjalan langsung di browser Anda tanpa batas ukuran upload server. File rusak dilewati otomatis."
-              : "Terhubung ke Python FastAPI lokal (mendukung model RF/SVM terlatih dan file HEIC)."}
-          </p>
-
-          <div className="mt-7 flex flex-wrap justify-center gap-3">
-            <button
-              type="button"
-              disabled={isUploading || isRunningDemo}
-              onClick={() => folderInputRef.current?.click()}
-              className="inline-flex h-10 items-center rounded-md bg-vermilion-700 px-5 text-[13px] font-semibold text-white transition hover:bg-vermilion-600 disabled:opacity-50"
-            >
-              Pilih Folder Sesi
-            </button>
-            <button
-              type="button"
-              disabled={isUploading || isRunningDemo}
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex h-10 items-center rounded-md border border-[#C8C2B6] bg-paper-100 px-5 text-[13px] font-medium text-[#161513] transition hover:bg-paper-200 disabled:opacity-50"
-            >
-              Pilih File Foto
-            </button>
-          </div>
-
-          <p className="mt-6 font-mono text-[10px] text-[#6E6960]">
-            Mode default: Center · Dapat diganti ke Rule of Thirds atau Bebas kapan saja
-          </p>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept={
-              engineMode === "fastapi"
-                ? ".jpg,.jpeg,.png,.heic,image/jpeg,image/png,image/heic"
-                : ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
-            }
-            className="hidden"
-            onChange={(e) => e.target.files && addFiles(e.target.files)}
-          />
-          <input
-            ref={folderInputRef}
-            type="file"
-            multiple
-            webkitdirectory=""
-            className="hidden"
-            onChange={(e) => e.target.files && addFiles(e.target.files)}
-          />
-        </div>
-      </section>
-
-      {errorMsg && (
-        <div className="flex items-start gap-2.5 rounded-md border border-vermilion-600/40 bg-[#FDF2EE] p-4 text-sm text-vermilion-700">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{errorMsg}</span>
-        </div>
-      )}
-
-      {/* Selected Batch Queue */}
-      {selectedFiles.length > 0 && (
-        <section className="rounded-lg border border-paper-300 bg-white p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="font-serif text-lg text-[#161513]">
-                Antrean Ingest ({selectedFiles.length} file)
-              </h3>
-              <p className="font-mono text-[11px] text-[#6E6960]">
-                DIPROSES: {uploadedCount}/{selectedFiles.length} · VALID: {acceptedTotal} · DITOLAK:{" "}
-                {rejectedItems.length}
-              </p>
+        {/* Right Ingest Dropzone */}
+        <div className="space-y-4">
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => void handleDrop(e)}
+            className={`rounded-[4px] border-2 border-dashed p-7 text-center transition ${
+              dragging
+                ? "border-vermilion-600 bg-vermilion-600/5"
+                : "border-paper-border bg-paper-card hover:border-paper-ink/40"
+            }`}
+          >
+            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-[3px] border border-paper-border bg-paper-canvas text-paper-ink">
+              <Upload className="h-5 w-5" />
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={isUploading}
-                onClick={clearQueue}
-                className="rounded-md border border-[#C8C2B6] px-3.5 py-2 text-xs font-medium text-[#524E47] hover:bg-paper-100 disabled:opacity-50"
-              >
-                Bersihkan
-              </button>
-              <button
-                type="button"
-                disabled={isUploading}
-                onClick={startUploadAndAnalyze}
-                className="rounded-md bg-[#161513] px-5 py-2 text-xs font-semibold text-paper-100 hover:bg-[#2B2926] disabled:opacity-50"
-              >
-                {isUploading ? `Memuat (${uploadPct}%)...` : "Mulai Analisis AI"}
-              </button>
-            </div>
-          </div>
+            <h2 className="font-serif text-xl text-paper-ink">
+              Tarik folder kartu SD atau file RAW/JPG ke sini
+            </h2>
+            <p className="mx-auto mt-1.5 max-w-sm text-xs leading-relaxed text-paper-muted">
+              Mendukung <strong>RAW</strong> (CR3, CR2, NEF, ARW, DNG, RAF, ORF, RW2), JPG, PNG, WebP
+              {engineMode === "fastapi" ? ", & HEIC" : ""}. Tanpa upload ke server.
+            </p>
 
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-paper-200">
-            <div
-              className="h-full bg-vermilion-600 transition-all duration-200"
-              style={{ width: `${uploadPct}%` }}
+            {/* Hidden Inputs with value reset so re-selecting same files works (Fixes Audit Bug #11) */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept=".jpg,.jpeg,.png,.webp,.heic,.cr2,.cr3,.nef,.arw,.dng,.raf,.orf,.rw2"
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files) addFiles(e.target.files);
+                e.target.value = "";
+              }}
             />
+            <input
+              ref={folderInputRef}
+              type="file"
+              multiple
+              webkitdirectory=""
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files) addFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              {supportsZeroCopyDir && (
+                <button
+                  type="button"
+                  disabled={folderBusy || busy}
+                  onClick={() => void handleZeroCopyFolderOpen()}
+                  className="inline-flex items-center gap-1.5 rounded-[3px] bg-vermilion-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-vermilion-500 disabled:opacity-50"
+                >
+                  {folderBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <HardDrive className="h-3.5 w-3.5" />
+                  )}
+                  Buka Folder Langsung (Zero-Copy)
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => folderInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-[3px] border border-paper-ink bg-paper-ink px-3.5 py-2 text-xs font-medium text-white hover:bg-paper-ink/85"
+              >
+                <FolderOpen className="h-3.5 w-3.5" /> Pilih Folder
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-[3px] border border-paper-border bg-paper-canvas px-3.5 py-2 text-xs font-medium text-paper-ink hover:border-paper-ink"
+              >
+                <ImagePlus className="h-3.5 w-3.5" /> Pilih File
+              </button>
+            </div>
           </div>
 
-          <div className="max-h-52 divide-y divide-paper-200 overflow-y-auto rounded border border-paper-300 bg-paper-100/50">
-            {fileStatuses.slice(0, 100).map((f, idx) => (
-              <div
-                key={`${f.name}-${idx}`}
-                className="flex items-center justify-between px-3.5 py-2 font-mono text-[11px]"
-              >
-                <span className="truncate pr-3 text-[#2E2C28]">{f.name}</span>
-                <span className="shrink-0">
-                  {f.status === "queued" && <span className="text-[#8A8479]">MENUNGGU</span>}
-                  {f.status === "uploading" && <span className="text-vermilion-700">MEMBACA...</span>}
-                  {f.status === "accepted" && (
-                    <span className="inline-flex items-center gap-1 text-sage-600">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> VALID
-                    </span>
-                  )}
-                  {f.status === "rejected" && (
-                    <span className="text-vermilion-700" title={f.reason}>
-                      DITOLAK: {f.reason}
-                    </span>
-                  )}
+          {error && (
+            <div className="flex items-start gap-2 rounded-[3px] border border-vermilion-600/50 bg-vermilion-600/10 p-3 text-xs text-vermilion-600">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* Staged Queue */}
+          {queue.length > 0 && (
+            <div className="rounded-[4px] border border-paper-border bg-paper-card p-4">
+              <div className="flex items-center justify-between gap-2 border-b border-paper-border pb-3">
+                <span className="font-mono text-xs font-medium text-paper-ink">
+                  {queue.length} file siap dianalisis
+                  {uploadStats ? ` (${uploadStats.done}/${uploadStats.total})` : ""}
                 </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setQueue([])}
+                    className="font-mono text-[11px] text-paper-muted hover:text-vermilion-600"
+                  >
+                    Bersihkan
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleStartUploadAndAnalyze()}
+                    className="inline-flex items-center gap-1.5 rounded-[3px] bg-vermilion-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-vermilion-500 disabled:opacity-50"
+                  >
+                    {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+                    {busy ? "Memproses..." : "Mulai Culling AI"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-2.5 max-h-44 space-y-1 overflow-y-auto pr-1">
+                {queue.slice(0, 60).map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-2 rounded-[2px] bg-paper-canvas px-2.5 py-1.5 font-mono text-[11px]"
+                  >
+                    <span className="truncate text-paper-ink">{item.file.name}</span>
+                    {item.status === "uploaded" ? (
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-sage-600" />
+                    ) : item.status === "rejected" ? (
+                      <span className="truncate text-[10px] text-vermilion-600">{item.reason}</span>
+                    ) : (
+                      <span className="shrink-0 text-[10px] text-paper-muted">
+                        {(item.file.size / 1_048_576).toFixed(1)} MB
+                      </span>
+                    )}
+                  </div>
+                ))}
+                {queue.length > 60 && (
+                  <p className="pt-1 text-center font-mono text-[10px] text-paper-muted">
+                    + {queue.length - 60} file lainnya dalam antrean
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Recent Sessions Strip with Delete Control */}
+      {sessions.length > 0 && (
+        <section className="mt-12 border-t border-paper-border pt-7">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-paper-muted">
+              Sesi Tersimpan Lokal ({sessions.length})
+            </h3>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {sessions.slice(0, 9).map((s) => (
+              <div
+                key={s.id}
+                onClick={() => onResumeSession(s)}
+                className="group cursor-pointer rounded-[4px] border border-paper-border bg-paper-card p-4 transition hover:border-paper-ink"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-paper-ink">
+                      {s.name || `Sesi ${s.id.slice(0, 6)}`}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[10px] text-paper-muted">
+                      {s.totalPhotos} foto · {s.status}
+                      {s.usesFolderHandles ? " · Zero-Copy" : ""}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    title="Hapus sesi lokal"
+                    onClick={(e) => void handleDeleteSession(e, s.id)}
+                    className="rounded-[2px] p-1 text-paper-muted opacity-0 transition hover:bg-vermilion-600/10 hover:text-vermilion-600 group-hover:opacity-100"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             ))}
-            {fileStatuses.length > 100 && (
-              <div className="px-3 py-2 text-center font-mono text-[11px] text-[#78736A]">
-                ...dan {fileStatuses.length - 100} file lainnya dalam antrean.
-              </div>
-            )}
           </div>
         </section>
       )}
-
-      {/* Recent Resumable Local Sessions */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-[#161513]">
-            SESI TERAKHIR ({engineMode === "browser" ? "TERSIMPAN LOKAL DI INDEXEDDB" : "SQLITE FASTAPI"})
-          </h2>
-          <p className="text-xs text-[#6E6960]">
-            Keputusan Simpan dan Tolak tetap tersimpan meski browser ditutup.
-          </p>
-        </div>
-
-        {recentSessions.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-[#C8C2B6] bg-white/60 px-6 py-8 text-center text-sm text-[#6E6960]">
-            Belum ada sesi tersimpan. Klik <strong>Buka Demo Shoot (12 Foto)</strong> atau tarik
-            folder foto Anda untuk memulai.
-          </div>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-3">
-            {recentSessions.slice(0, 6).map((s) => {
-              const pct =
-                s.totalPhotos > 0 ? Math.min(100, Math.round((s.processedPhotos / s.totalPhotos) * 100)) : 0;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => onSelectSession(s.id)}
-                  className="group flex flex-col gap-3 rounded-lg border border-paper-300 bg-white p-5 text-left transition hover:border-[#161513]"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="font-serif text-base text-[#161513] group-hover:text-vermilion-700">
-                      {s.name || `Sesi ${s.id}`}
-                    </span>
-                    <span className="shrink-0 font-mono text-[11px] font-semibold text-sage-600 tabular-nums">
-                      {s.totalPhotos} FOTO
-                    </span>
-                  </div>
-                  <p className="font-mono text-[11px] text-[#6E6960] tabular-nums">
-                    ID: {s.id} · {s.status.toUpperCase()} · {pct}% TERANALISIS
-                  </p>
-                  <div className="h-[3px] w-full bg-paper-200">
-                    <div
-                      className="h-full bg-[#161513] transition-all"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
     </div>
   );
 }

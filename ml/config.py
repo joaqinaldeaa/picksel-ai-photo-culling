@@ -57,8 +57,13 @@ GROUP_LABELS_ID: dict[str, str] = {
     "underexposed": "Underexposed",
 }
 
+# Supported camera RAW formats (extracted via fast embedded JPEG preview / optional rawpy).
+RAW_EXTENSIONS: frozenset[str] = frozenset(
+    {".cr2", ".cr3", ".nef", ".arw", ".dng", ".raf", ".orf", ".rw2"}
+)
+
 # Supported input image formats (lowercase extensions).
-SUPPORTED_EXTENSIONS: frozenset[str] = frozenset({".jpg", ".jpeg", ".png", ".heic"})
+SUPPORTED_EXTENSIONS: frozenset[str] = frozenset({".jpg", ".jpeg", ".png", ".webp", ".heic"}) | RAW_EXTENSIONS
 
 # Default composition modes supported by the backend and feature analysis.
 COMPOSITION_MODES: tuple[str, ...] = ("center", "thirds", "free")

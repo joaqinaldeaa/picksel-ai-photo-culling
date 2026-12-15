@@ -109,6 +109,9 @@ class LabelStore:
         if not filepath:
             raise ValueError("Missing 'filepath'.")
         abs_path = self._safe_resolve_under_data(filepath)
+        raw_root = self.raw_dir.resolve()
+        if raw_root not in abs_path.parents:
+            raise PermissionError("Only real photos inside raw/ can be labeled via label_helper.")
         if not abs_path.is_file():
             raise FileNotFoundError(f"Photo does not exist: {filepath}")
 
@@ -460,7 +463,18 @@ def _build_handler(store: LabelStore) -> type[BaseHTTPRequestHandler]:
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
                 return
 
-            content_length = int(self.headers.get("Content-Length", "0"))
+            content_type = (self.headers.get("Content-Type") or "").lower()
+            if "application/json" not in content_type:
+                self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Content-Type must be application/json."})
+                return
+            try:
+                content_length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length header."})
+                return
+            if content_length <= 0 or content_length > 65536:
+                self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Payload size out of bounds."})
+                return
             raw_body = self.rfile.read(content_length)
             try:
                 payload = json.loads(raw_body.decode("utf-8"))

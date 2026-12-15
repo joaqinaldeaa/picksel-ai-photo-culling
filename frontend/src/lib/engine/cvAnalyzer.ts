@@ -1,5 +1,7 @@
 import exifr from "exifr";
-import type { SessionSettings } from "../types";
+import type { FaceBox, SessionSettings } from "../types";
+import { detectFacesAndBlink } from "./faceLandmarker";
+import { extractRawPreviewBlob, isRawExtension } from "./rawPreview";
 import { evaluateFeatures, type EvaluatedResult } from "./scoring";
 
 const RULE_OF_THIRDS_POINTS: Array<[number, number]> = [
@@ -11,12 +13,17 @@ const RULE_OF_THIRDS_POINTS: Array<[number, number]> = [
 
 const WORKING_MAX_SIDE = 512;
 const THUMB_MAX_SIDE = 480;
+const NATIVE_CROP_SIDE = 512;
 
 export interface BrowserAnalysisOutput {
   width: number;
   height: number;
   fileSize: number;
   exifSummary: string;
+  capturedAt: string | null;
+  dhash: string;
+  faces: FaceBox[];
+  eyesClosed: boolean;
   thumbBlob: Blob;
   features: Record<string, number>;
   histogram: number[];
@@ -31,12 +38,15 @@ function formatExposureTime(seconds: number): string {
   return denom > 0 ? `1/${denom}s` : "";
 }
 
-async function extractExifSummary(file: Blob): Promise<string> {
+async function extractExifMetadataBrowser(
+  file: Blob
+): Promise<{ exifSummary: string; capturedAt: string | null }> {
   try {
     const data = await exifr.parse(file, {
-      pick: ["FocalLength", "FNumber", "ExposureTime", "ISO", "Model"],
+      pick: ["FocalLength", "FNumber", "ExposureTime", "ISO", "DateTimeOriginal", "CreateDate"],
     });
-    if (!data) return "";
+    if (!data) return { exifSummary: "", capturedAt: null };
+
     const parts: string[] = [];
     if (typeof data.FocalLength === "number" && data.FocalLength > 0) {
       parts.push(`${Math.round(data.FocalLength)}mm`);
@@ -51,9 +61,18 @@ async function extractExifSummary(file: Blob): Promise<string> {
     if (typeof data.ISO === "number" && data.ISO > 0) {
       parts.push(`ISO ${Math.round(data.ISO)}`);
     }
-    return parts.join(" · ");
+
+    let capturedAt: string | null = null;
+    const dt = data.DateTimeOriginal ?? data.CreateDate;
+    if (dt instanceof Date && Number.isFinite(dt.getTime())) {
+      capturedAt = dt.toISOString();
+    } else if (typeof dt === "string" && dt.length >= 19) {
+      capturedAt = dt;
+    }
+
+    return { exifSummary: parts.join(" · "), capturedAt };
   } catch {
-    return "";
+    return { exifSummary: "", capturedAt: null };
   }
 }
 
@@ -78,6 +97,34 @@ function percentileFromHist(hist256: Uint32Array, total: number, pct: number): n
     if (acc >= target) return i;
   }
   return 255;
+}
+
+/** 64-bit perceptual difference hash (dHash) matching ml/features.py:compute_dhash_hex. */
+function computeDhashHex(bitmap: ImageBitmap): string {
+  const c = document.createElement("canvas");
+  c.width = 9;
+  c.height = 8;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return "";
+  ctx.drawImage(bitmap, 0, 0, 9, 8);
+  const px = ctx.getImageData(0, 0, 9, 8).data;
+
+  const luma = new Float32Array(72);
+  for (let i = 0, p = 0; i < 72; i++, p += 4) {
+    luma[i] = 0.299 * px[p] + 0.587 * px[p + 1] + 0.114 * px[p + 2];
+  }
+
+  let hex = "";
+  for (let row = 0; row < 8; row++) {
+    let byteVal = 0;
+    for (let col = 0; col < 8; col++) {
+      const left = luma[row * 9 + col];
+      const right = luma[row * 9 + col + 1];
+      byteVal = (byteVal << 1) | (right > left ? 1 : 0);
+    }
+    hex += byteVal.toString(16).padStart(2, "0");
+  }
+  return hex;
 }
 
 function computeSharpnessMetrics(
@@ -111,12 +158,10 @@ function computeSharpnessMetrics(
       const lt = gray[row + x - 1];
       const rt = gray[row + x + 1];
 
-      // 4-neighbor Laplacian matching OpenCV cv2.Laplacian(ksize=1)
       const lap = up + dn + lt + rt - 4 * c;
       lapSum += lap;
       lapSqSum += lap * lap;
 
-      // 3x3 Sobel gradients matching cv2.Sobel(ksize=3)
       const gx =
         -gray[prevRow + x - 1] +
         gray[prevRow + x + 1] -
@@ -169,21 +214,25 @@ function computeImmerkaerNoise(gray: Float32Array, w: number, h: number): number
 
 function computeJpegBlockiness(gray: Float32Array, w: number, h: number): number {
   if (w < 24 || h < 24) return 1;
-  let bSum = 0;
-  let bCnt = 0;
-  let iSum = 0;
-  let iCnt = 0;
+  let hbSum = 0;
+  let hbCnt = 0;
+  let hiSum = 0;
+  let hiCnt = 0;
+  let vbSum = 0;
+  let vbCnt = 0;
+  let viSum = 0;
+  let viCnt = 0;
 
   for (let y = 0; y < h; y++) {
     const row = y * w;
     for (let x = 0; x < w - 1; x++) {
       const diff = Math.abs(gray[row + x + 1] - gray[row + x]);
       if (x % 8 === 7) {
-        bSum += diff;
-        bCnt++;
+        hbSum += diff;
+        hbCnt++;
       } else {
-        iSum += diff;
-        iCnt++;
+        hiSum += diff;
+        hiCnt++;
       }
     }
   }
@@ -194,17 +243,17 @@ function computeJpegBlockiness(gray: Float32Array, w: number, h: number): number
     for (let x = 0; x < w; x++) {
       const diff = Math.abs(gray[next + x] - gray[row + x]);
       if (isBoundary) {
-        bSum += diff;
-        bCnt++;
+        vbSum += diff;
+        vbCnt++;
       } else {
-        iSum += diff;
-        iCnt++;
+        viSum += diff;
+        viCnt++;
       }
     }
   }
 
-  const bMean = bCnt > 0 ? bSum / bCnt : 0;
-  const iMean = iCnt > 0 ? iSum / iCnt : 0;
+  const bMean = 0.5 * ((hbCnt > 0 ? hbSum / hbCnt : 0) + (vbCnt > 0 ? vbSum / vbCnt : 0));
+  const iMean = 0.5 * ((hiCnt > 0 ? hiSum / hiCnt : 0) + (viCnt > 0 ? viSum / viCnt : 0));
   return bMean / (iMean + 1e-3);
 }
 
@@ -213,7 +262,6 @@ function locateSubjectSaliency(
   w: number,
   h: number
 ): { cx: number; cy: number; x0: number; y0: number; x1: number; y1: number; areaRatio: number } {
-  // Coarse 32x24 energy grid combining local contrast & edge strength
   const gw = 32;
   const gh = 24;
   const cellW = w / gw;
@@ -263,7 +311,6 @@ function locateSubjectSaliency(
     };
   }
 
-  // Keep top ~22% most salient cells to find subject centroid
   const sorted = Array.from(grid).sort((a, b) => a - b);
   const thresh = sorted[Math.floor(sorted.length * 0.78)];
   let wSum = 0;
@@ -294,11 +341,56 @@ function locateSubjectSaliency(
   return { cx, cy, x0, y0, x1, y1, areaRatio };
 }
 
+/**
+ * Extract an 8px-aligned native 1:1 grayscale crop around (cxNorm, cyNorm)
+ * so 24-45MP downscaling does not destroy JPEG 8x8 blocks, high-ISO noise, or soft eye focus.
+ */
+function extractNativeCropGray(
+  bitmap: ImageBitmap,
+  cxNorm: number,
+  cyNorm: number
+): { gray: Float32Array; w: number; h: number } | null {
+  const cw = Math.min(bitmap.width, NATIVE_CROP_SIDE);
+  const ch = Math.min(bitmap.height, NATIVE_CROP_SIDE);
+  if (cw < 32 || ch < 32) return null;
+
+  const px = Math.round(cxNorm * bitmap.width);
+  const py = Math.round(cyNorm * bitmap.height);
+  let sx = Math.max(0, Math.min(bitmap.width - cw, px - Math.floor(cw / 2)));
+  let sy = Math.max(0, Math.min(bitmap.height - ch, py - Math.floor(ch / 2)));
+  sx = Math.floor(sx / 8) * 8;
+  sy = Math.floor(sy / 8) * 8;
+
+  const c = document.createElement("canvas");
+  c.width = cw;
+  c.height = ch;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(bitmap, sx, sy, cw, ch, 0, 0, cw, ch);
+  const data = ctx.getImageData(0, 0, cw, ch).data;
+  const gray = new Float32Array(cw * ch);
+  for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+    gray[i] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+  }
+  return { gray, w: cw, h: ch };
+}
+
 export async function analyzeImageInBrowser(
   file: Blob,
-  settings: SessionSettings
+  settings: SessionSettings,
+  filename = ""
 ): Promise<BrowserAnalysisOutput> {
-  const bitmap = await createImageBitmap(file);
+  // Support Camera RAW files (CR2/CR3/NEF/ARW/DNG/RAF/ORF/RW2) via fast embedded JPEG preview
+  let decodeBlob: Blob = file;
+  if (filename && isRawExtension(filename)) {
+    const preview = await extractRawPreviewBlob(file);
+    if (!preview) {
+      throw new Error(`Preview JPEG tertanam tidak ditemukan pada RAW '${filename}'.`);
+    }
+    decodeBlob = preview;
+  }
+
+  const bitmap = await createImageBitmap(decodeBlob);
   const origW = bitmap.width;
   const origH = bitmap.height;
 
@@ -315,7 +407,7 @@ export async function analyzeImageInBrowser(
     tCtx.drawImage(bitmap, 0, 0, tw, th);
     const thumbBlob = await canvasToJpegBlob(thumbCanvas, 0.82);
 
-    // 2. Working luminance array (<= 512px) for fast deterministic CV extraction
+    // 2. Working luminance canvas (<= 512px) for fast deterministic CV & MediaPipe Face/Blink
     const workScale = Math.min(1, WORKING_MAX_SIDE / Math.max(origW, origH));
     const ww = Math.max(32, Math.round(origW * workScale));
     const wh = Math.max(32, Math.round(origH * workScale));
@@ -337,7 +429,6 @@ export async function analyzeImageInBrowser(
     let darkCount = 0;
 
     for (let i = 0, p = 0; i < n; i++, p += 4) {
-      // ITU-R BT.601 luma matching cv2.COLOR_RGB2GRAY
       const yVal = 0.299 * pixels[p] + 0.587 * pixels[p + 1] + 0.114 * pixels[p + 2];
       gray[i] = yVal;
       const bin = Math.min(255, Math.max(0, Math.round(yVal)));
@@ -365,19 +456,74 @@ export async function analyzeImageInBrowser(
       }
     }
 
-    const subj = locateSubjectSaliency(gray, ww, wh);
+    // 3. On-device MediaPipe Face Landmarker (Face Box + Eyes Closed + Smile)
+    const faceRes = await detectFacesAndBlink(workCanvas);
+    const primaryFace = faceRes.primaryFace;
+
+    let subj = locateSubjectSaliency(gray, ww, wh);
+    let hasFace = 0;
+    if (primaryFace) {
+      hasFace = 1;
+      const fx0 = Math.max(1, Math.round(primaryFace.x * ww));
+      const fy0 = Math.max(1, Math.round(primaryFace.y * wh));
+      const fx1 = Math.min(ww - 2, Math.round((primaryFace.x + primaryFace.w) * ww));
+      const fy1 = Math.min(wh - 2, Math.round((primaryFace.y + primaryFace.h) * wh));
+      subj = {
+        cx: primaryFace.x + primaryFace.w / 2,
+        cy: primaryFace.y + primaryFace.h / 2,
+        x0: fx0,
+        y0: fy0,
+        x1: Math.max(fx0 + 8, fx1),
+        y1: Math.max(fy0 + 8, fy1),
+        areaRatio: primaryFace.w * primaryFace.h,
+      };
+    }
+
     const globalSharp = computeSharpnessMetrics(gray, ww, wh, 1, 1, ww - 2, wh - 2);
-    const subjSharp = computeSharpnessMetrics(gray, ww, wh, subj.x0, subj.y0, subj.x1, subj.y1);
+    let subjSharp = computeSharpnessMetrics(gray, ww, wh, subj.x0, subj.y0, subj.x1, subj.y1);
+
+    // 4. Native 1:1 Crop Analysis (Fixes Audit Bug #4 — preserves high-res eye focus, noise, & JPEG blocks)
+    let noiseEst = computeImmerkaerNoise(gray, ww, wh);
+    let blockiness = computeJpegBlockiness(gray, ww, wh);
+    if (Math.max(origW, origH) > WORKING_MAX_SIDE) {
+      // Focus native 1:1 crop slightly toward the upper half of a face (eye region)
+      const cropCy = primaryFace ? primaryFace.y + primaryFace.h * 0.38 : subj.cy;
+      const nativeCrop = extractNativeCropGray(bitmap, subj.cx, cropCy);
+      if (nativeCrop) {
+        noiseEst = computeImmerkaerNoise(nativeCrop.gray, nativeCrop.w, nativeCrop.h);
+        blockiness = computeJpegBlockiness(nativeCrop.gray, nativeCrop.w, nativeCrop.h);
+        const nativeSharp = computeSharpnessMetrics(
+          nativeCrop.gray,
+          nativeCrop.w,
+          nativeCrop.h,
+          1,
+          1,
+          nativeCrop.w - 2,
+          nativeCrop.h - 2
+        );
+        if (nativeSharp.lapVar > 0) {
+          subjSharp = {
+            lapVar: Math.min(subjSharp.lapVar, nativeSharp.lapVar * 1.15),
+            tenengrad: Math.min(subjSharp.tenengrad, nativeSharp.tenengrad * 1.15),
+          };
+        }
+      }
+    }
+
+    // Populate per-face sharpness for Survey Mode & Key-Face strip
+    const enrichedFaces: FaceBox[] = faceRes.faces.map((f) => {
+      const fx0 = Math.max(1, Math.round(f.x * ww));
+      const fy0 = Math.max(1, Math.round(f.y * wh));
+      const fx1 = Math.min(ww - 2, Math.round((f.x + f.w) * ww));
+      const fy1 = Math.min(wh - 2, Math.round((f.y + f.h) * wh));
+      const fs = computeSharpnessMetrics(gray, ww, wh, fx0, fy0, Math.max(fx0 + 4, fx1), Math.max(fy0 + 4, fy1));
+      return { ...f, eyeSharpness: Number(fs.lapVar.toFixed(1)) };
+    });
 
     const offsetCenter = Math.hypot(subj.cx - 0.5, subj.cy - 0.5);
     const offsetThirds = Math.min(
       ...RULE_OF_THIRDS_POINTS.map(([tx, ty]) => Math.hypot(subj.cx - tx, subj.cy - ty))
     );
-
-    const noiseEst = computeImmerkaerNoise(gray, ww, wh);
-    const blockiness = computeJpegBlockiness(gray, ww, wh);
-
-    // High-frequency proxy normalized from Tenengrad energy
     const hfRatio = Math.min(0.65, Math.sqrt(globalSharp.tenengrad) / 220);
 
     const features: Record<string, number> = {
@@ -399,7 +545,7 @@ export async function analyzeImageInBrowser(
       subject_cy: Number(subj.cy.toFixed(4)),
       subject_offset_center: Number(offsetCenter.toFixed(4)),
       subject_offset_thirds: Number(offsetThirds.toFixed(4)),
-      has_detected_face: 0,
+      has_detected_face: hasFace,
       subject_area_ratio: Number(subj.areaRatio.toFixed(4)),
       noise_estimate: Number(noiseEst.toFixed(2)),
       jpeg_blockiness: Number(blockiness.toFixed(3)),
@@ -407,19 +553,29 @@ export async function analyzeImageInBrowser(
       min_dimension: Math.min(origW, origH),
     };
 
-    const evaluation = evaluateFeatures(features, settings.thresholds, settings.compositionMode);
-    const exifSummary = await extractExifSummary(file);
+    const dhash = computeDhashHex(bitmap);
+    const evaluation = evaluateFeatures(
+      features,
+      settings.thresholds,
+      settings.compositionMode,
+      enrichedFaces
+    );
+    const { exifSummary, capturedAt } = await extractExifMetadataBrowser(decodeBlob);
 
     return {
       width: origW,
       height: origH,
       fileSize: file.size,
       exifSummary,
+      capturedAt,
+      dhash,
+      faces: enrichedFaces,
+      eyesClosed: faceRes.anyEyesClosed,
       thumbBlob,
       features,
       histogram: hist64,
       evaluation,
-      modelVersion: "browser_cv_v2_local",
+      modelVersion: evaluation.modelVersion,
     };
   } finally {
     bitmap.close();

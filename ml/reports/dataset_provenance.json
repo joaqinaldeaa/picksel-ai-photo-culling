@@ -1,0 +1,69 @@
+{
+  "dataset_name": "KonIQ-10k (Konstanz Image Quality 10k, 1024x768)",
+  "citation": "Hosu, V., Lin, H., Sziranyi, T., & Saupe, D. (2020). KonIQ-10k: An Ecologically Valid Database for Deep Learning of Blind Image Quality Assessment. IEEE Transactions on Image Processing, 29, 4041-4056.",
+  "paper_doi": "10.1109/TIP.2020.2967829",
+  "archive_doi": "10.18419/DARUS-2435",
+  "archive_url": "https://doi.org/10.18419/DARUS-2435",
+  "image_source_mirror": "https://huggingface.co/datasets/xyliu6/koniq10k-1024x768/resolve/main/koniq10k_1024x768.zip",
+  "image_archive_bytes": 5608799013,
+  "matches_official_darus_1024_bytes": true,
+  "license": "CC-BY 4.0 (images from YFCC100M under original Creative Commons licenses)",
+  "official_population_size": 10073,
+  "selected_real_photos": 800,
+  "image_resolution": "1024x768",
+  "total_human_quality_votes_in_subset": 85806,
+  "avg_human_votes_per_photo": 107.26,
+  "distinct_sessions": 40,
+  "seed": 42,
+  "checksums_md5": {
+    "koniq10k_scores_and_distributions.tab": {
+      "sha256": "9fd0f2161f761eacc18254abb3993aaa761aaee73015b7df5751e094368c8b9a",
+      "md5": "8882285dd8cdcf99a19847858f9263b6",
+      "darus_original_csv_md5": "0bc91efacab484f87f7aaf22bd0fd9b4",
+      "bytes": 831833
+    },
+    "koniq10k_indicators.tab": {
+      "sha256": "99d5df257aa6b3416dcaac6dd3d824e4a635e4939da6b7b500ab63aed2b0eb14",
+      "md5": "0cac492fa082fc4cb2e2fde45db32590",
+      "darus_original_csv_md5": "9540e1147c2e796398f581f04cb8b90d",
+      "bytes": 858661
+    }
+  },
+  "population_quantiles": {
+    "sharpness_p12": 8.1367,
+    "sharpness_p45": 14.4247,
+    "brightness_p10": 0.138,
+    "brightness_p92": 0.7373,
+    "mos_p12": 2.4312,
+    "mos_p60": 3.4136
+  },
+  "sampling_strata": {
+    "clean_high_mos": 272,
+    "natural_blur": 144,
+    "natural_poor_quality": 128,
+    "natural_underexposed": 96,
+    "natural_overexposed": 80,
+    "natural_composition_mix": 80
+  },
+  "label_distribution": {
+    "overexposed": 86,
+    "bagus": 273,
+    "poor_quality": 237,
+    "blur": 261,
+    "underexposed": 224,
+    "off_center": 137
+  },
+  "external_pretrained_vision_model": {
+    "name": "Google AI Edge MediaPipe Face Landmarker (face_landmarker.task)",
+    "license": "Apache-2.0",
+    "architecture": "BlazeFace Short-Range + FaceMesh V2 (478 3D landmarks) + 52 ARKit Blendshapes MLP-Mixer",
+    "training_data": "30,000+ diverse in-the-wild mobile photographs across global demographics (Google AI Edge Model Card)",
+    "used_for": [
+      "face_detection",
+      "eyes_closed_blink_detection",
+      "smile_expression_score",
+      "key_face_crop"
+    ],
+    "model_card_url": "https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker"
+  }
+}

@@ -25,8 +25,9 @@ from typing import Any
 
 import joblib
 import numpy as np
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
 from sklearn.model_selection import GroupKFold, KFold
 from sklearn.pipeline import Pipeline
@@ -119,19 +120,53 @@ def compute_multilabel_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[s
 
 
 def _build_candidate_models(seed: int) -> dict[str, Any]:
-    """Build the three primary multi-label models (Baseline, Random Forest, SVM)."""
+    """Build 5 candidate multi-label models: Rule Baseline, Logistic Regression, RF, HistGB, and SVM."""
+    lr_pipe = Pipeline(
+        [
+            ("imputer", SimpleImputer(strategy="median")),
+            ("scaler", StandardScaler()),
+            (
+                "clf",
+                LogisticRegression(
+                    C=1.5,
+                    max_iter=1000,
+                    class_weight="balanced",
+                    random_state=seed,
+                ),
+            ),
+        ]
+    )
+
     rf_pipe = Pipeline(
         [
             ("imputer", SimpleImputer(strategy="median")),
             (
                 "clf",
                 RandomForestClassifier(
-                    n_estimators=200,
-                    max_depth=12,
+                    n_estimators=220,
+                    max_depth=14,
                     min_samples_leaf=2,
                     class_weight="balanced_subsample",
                     random_state=seed,
                     n_jobs=-1,
+                ),
+            ),
+        ]
+    )
+
+    hgb_pipe = Pipeline(
+        [
+            ("imputer", SimpleImputer(strategy="median")),
+            (
+                "clf",
+                HistGradientBoostingClassifier(
+                    max_iter=180,
+                    max_depth=6,
+                    learning_rate=0.06,
+                    min_samples_leaf=10,
+                    l2_regularization=1.0,
+                    class_weight="balanced",
+                    random_state=seed,
                 ),
             ),
         ]
@@ -157,9 +192,52 @@ def _build_candidate_models(seed: int) -> dict[str, Any]:
 
     return {
         "baseline_rule": RuleBasedDetector(feature_names=FEATURE_NAMES),
+        "logistic_regression": SafeMultiLabelClassifier(lr_pipe),
         "random_forest": SafeMultiLabelClassifier(rf_pipe),
+        "hist_gradient_boosting": SafeMultiLabelClassifier(hgb_pipe),
         "svm_rbf": SafeMultiLabelClassifier(svm_pipe),
     }
+
+
+def export_browser_model_weights(
+    lr_bundle: dict[str, Any],
+    out_path: Path,
+    metadata: dict[str, Any] | None = None,
+) -> Path:
+    """Export trained Logistic Regression (StandardScaler + linear weights) as compact JSON for Browser TS."""
+    model: SafeMultiLabelClassifier = lr_bundle["model"]
+    classifiers: dict[str, Any] = {}
+    for col_idx, label in enumerate(config.LABEL_COLUMNS):
+        est = model.estimators_[col_idx]
+        if isinstance(est, Pipeline):
+            imp = est.named_steps["imputer"]
+            scaler = est.named_steps["scaler"]
+            clf = est.named_steps["clf"]
+            classes = [int(c) for c in clf.classes_]
+            sign = 1.0 if (len(classes) >= 2 and classes[1] == 1) else -1.0
+            classifiers[label] = {
+                "type": "logistic",
+                "medians": [round(float(v), 6) for v in imp.statistics_],
+                "mean": [round(float(v), 6) for v in scaler.mean_],
+                "scale": [round(float(v if abs(v) > 1e-12 else 1.0), 6) for v in scaler.scale_],
+                "coef": [round(float(v) * sign, 6) for v in clf.coef_[0]],
+                "intercept": round(float(clf.intercept_[0]) * sign, 6),
+            }
+        else:
+            const_val = int(model.classes_per_label_[col_idx][0])
+            classifiers[label] = {"type": "constant", "constant": const_val}
+
+    payload = {
+        "model_name": "logistic_regression_koniq10k",
+        "model_version": lr_bundle.get("model_version", "logistic_regression_v1"),
+        "feature_names": list(FEATURE_NAMES),
+        "label_columns": list(config.LABEL_COLUMNS),
+        "metadata": metadata or {},
+        "classifiers": classifiers,
+    }
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    return out_path
 
 
 def _run_cross_validation(
@@ -263,14 +341,14 @@ def _train_optional_mobilenet(
     for _ in range(epochs):
         for bx, by in loader:
             optimizer.zero_grad()
-            logits = backbone(bx).squeeze(-1)
+            logits = backbone(bx).reshape(-1)
             loss = loss_fn(logits, by)
             loss.backward()
             optimizer.step()
 
     backbone.eval()
     with torch.no_grad():
-        val_probs = torch.sigmoid(backbone(X_va).squeeze(-1)).numpy()
+        val_probs = torch.sigmoid(backbone(X_va).reshape(-1)).numpy()
     val_preds = (val_probs >= 0.5).astype(int)
     val_f1 = float(f1_score(y_va.numpy().astype(int), val_preds, zero_division=0))
 
@@ -346,7 +424,7 @@ def train_models(
                 "overall_accuracy": cv_stats["cv_overall_accuracy"],
                 "exact_match_accuracy": 0.0,
                 "macro_f1": cv_stats["cv_macro_f1"],
-                "micro_f1": cv_stats["cv_macro_f1"],
+                "micro_f1": 0.0,
                 "per_class": {},
             }
 
@@ -380,6 +458,22 @@ def train_models(
     best_path = models_dir / "best_model.joblib"
     joblib.dump(bundles[best_name], best_path)
 
+    # Export lightweight trained linear model weights for Browser-side local ML inference
+    browser_weights_path: Path | None = None
+    if "logistic_regression" in bundles:
+        browser_weights_path = export_browser_model_weights(
+            bundles["logistic_regression"],
+            models_dir / "browser_model_weights.json",
+            metadata={
+                "seed": seed,
+                "train_samples": int(X_train.shape[0]),
+                "val_samples": int(X_val.shape[0]),
+                "val_macro_f1": results["logistic_regression"]["val_metrics"]["macro_f1"],
+                "val_overall_accuracy": results["logistic_regression"]["val_metrics"]["overall_accuracy"],
+                "cv_macro_f1": results["logistic_regression"]["cv_metrics"]["cv_macro_f1"],
+            },
+        )
+
     mobilenet_info = None
     if include_mobilenet:
         mobilenet_info = _train_optional_mobilenet(train_kept, val_kept, data_dir, models_dir, seed)
@@ -390,6 +484,7 @@ def train_models(
         "val_samples": int(X_val.shape[0]),
         "selected_best_model": best_name,
         "best_model_path": str(best_path),
+        "browser_weights_path": str(browser_weights_path) if browser_weights_path else None,
         "models": results,
         "optional_mobilenet": mobilenet_info,
     }

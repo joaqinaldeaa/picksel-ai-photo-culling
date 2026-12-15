@@ -1,21 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Check, RefreshCw, SlidersHorizontal, ZoomIn } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  applySettingsAndReanalyze,
-  bulkDecisions,
-  getGroups,
-  getPhotoDetail,
-  listPhotos,
-  patchDecision,
-} from "@/lib/engine/unifiedClient";
+  ArrowRight,
+  Check,
+  Columns2,
+  EyeOff,
+  FastForward,
+  Layers,
+  PanelRight,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  Undo2,
+  User,
+  X,
+} from "lucide-react";
 import {
   CATEGORY_TEXT_COLORS,
-  DEFECT_CATEGORIES,
+  COLOR_LABELS,
   GROUP_LABELS,
   GROUP_ORDER,
-  type CompositionMode,
+  type ColorLabel,
   type DecisionStatus,
   type EngineMode,
   type GroupCountsResponse,
@@ -23,90 +30,144 @@ import {
   type PhotoCardItem,
   type PhotoDetail,
   type SessionRecord,
-  type SessionSettings,
+  type SortMode,
 } from "@/lib/types";
+import {
+  bulkDecisions,
+  getGroups,
+  getPhotoDetail,
+  listPhotos,
+  patchDecision,
+} from "@/lib/engine/unifiedClient";
 import { CompareModal } from "./CompareModal";
-import { HistogramChart } from "./HistogramChart";
 import { PhotoDetailModal } from "./PhotoDetailModal";
+import { PhotoInspectorPanel } from "./PhotoInspectorPanel";
+import { SurveyModal } from "./SurveyModal";
 
 interface ReviewWorkspaceProps {
   engineMode: EngineMode;
   session: SessionRecord;
   refreshToken: number;
-  onSessionUpdated: (updated: SessionRecord) => void;
-  onGroupsUpdated?: (counts: GroupCountsResponse) => void;
+  settingsOpen: boolean;
   onOpenSettings: () => void;
+  onSessionUpdated: (session: SessionRecord) => void;
+  onGroupsUpdated: (counts: GroupCountsResponse) => void;
+  onGoToExport: () => void;
 }
 
-const MOVABLE_GROUPS: Array<Exclude<GroupKey, "all">> = [
-  "bagus",
-  "blur",
-  "off_center",
-  "poor_quality",
-  "overexposed",
-  "underexposed",
-];
+type GridDensity = "compact" | "standard" | "large";
+type SpecialFilter = "all" | "ai_picks" | "duplicates" | "eyes_closed";
+
+interface UndoEntry {
+  photoId: string;
+  prevDecision: {
+    status: DecisionStatus;
+    overriddenCategory: Exclude<GroupKey, "all"> | null;
+    starRating?: number;
+    colorLabel?: ColorLabel;
+  };
+}
 
 export function ReviewWorkspace({
   engineMode,
   session,
   refreshToken,
-  onSessionUpdated,
-  onGroupsUpdated,
+  settingsOpen,
   onOpenSettings,
+  onGroupsUpdated,
+  onGoToExport,
 }: ReviewWorkspaceProps) {
-  const [groupCounts, setGroupCounts] = useState<GroupCountsResponse | null>(null);
+  const [counts, setCounts] = useState<GroupCountsResponse | null>(null);
+  const [items, setItems] = useState<PhotoCardItem[]>([]);
   const [activeGroup, setActiveGroup] = useState<GroupKey>("all");
   const [decisionFilter, setDecisionFilter] = useState<DecisionStatus | "all">("all");
+  const [specialFilter, setSpecialFilter] = useState<SpecialFilter>("all");
+  const [minStars, setMinStars] = useState(0);
+  const [colorFilter, setColorFilter] = useState<ColorLabel | "all">("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<SortMode>("time");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [items, setItems] = useState<PhotoCardItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [totalFiltered, setTotalFiltered] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const [density, setDensity] = useState<GridDensity>("standard");
+  const [faceCropGrid, setFaceCropGrid] = useState(false);
+  const [autoAdvance, setAutoAdvance] = useState(true);
+  const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
+
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [lastClickedIdx, setLastClickedIdx] = useState<number | null>(null);
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [focusedDetail, setFocusedDetail] = useState<PhotoDetail | null>(null);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [saving, setSaving] = useState(false);
+
   const [loupePhotoId, setLoupePhotoId] = useState<string | null>(null);
   const [comparePair, setComparePair] = useState<[string, string] | null>(null);
-  const [busyBulk, setBusyBulk] = useState(false);
-  const [density, setDensity] = useState<"S" | "M" | "L">("M");
+  const [surveyClusterId, setSurveyClusterId] = useState<string | null>(null);
+  const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
 
-  // Quick inline composition & threshold tuning in Left Rail
-  const [quickSettings, setQuickSettings] = useState<SessionSettings>(session.settings);
-  const [reanalyzing, setReanalyzing] = useState(false);
-
-  useEffect(() => {
-    setQuickSettings(session.settings);
-  }, [session]);
+  const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const onGroupsUpdatedRef = useRef(onGroupsUpdated);
+  onGroupsUpdatedRef.current = onGroupsUpdated;
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
+    setErrorMsg(null);
     try {
-      const [countsRes, listRes] = await Promise.all([
+      const [g, list] = await Promise.all([
         getGroups(engineMode, session.id),
         listPhotos(engineMode, session.id, {
           group: activeGroup,
           decision: decisionFilter,
+          specialFilter,
+          minStars,
+          colorLabel: colorFilter,
+          search: searchQuery,
+          sortBy,
           page,
           pageSize: 60,
         }),
       ]);
-      setGroupCounts(countsRes);
-      onGroupsUpdated?.(countsRes);
-      setItems(listRes.items);
-      setTotalPages(listRes.totalPages);
-      setFocusedIndex((prev) => Math.min(prev, Math.max(0, listRes.items.length - 1)));
+      setCounts(g);
+      onGroupsUpdatedRef.current(g);
+      setItems(list.items);
+      setTotalFiltered(list.total);
+      setTotalPages(list.totalPages);
+      if (list.page !== page) setPage(list.page);
+      setFocusedIndex((idx) => Math.min(idx, Math.max(0, list.items.length - 1)));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal memuat daftar foto.");
     } finally {
       setLoading(false);
     }
-  }, [engineMode, session.id, activeGroup, decisionFilter, page, onGroupsUpdated]);
+  }, [
+    engineMode,
+    session.id,
+    activeGroup,
+    decisionFilter,
+    specialFilter,
+    minStars,
+    colorFilter,
+    searchQuery,
+    sortBy,
+    page,
+  ]);
 
   useEffect(() => {
-    fetchAll();
+    void fetchAll();
   }, [fetchAll, refreshToken]);
+
+  // Clear cross-page/cross-filter selection so invisible off-screen IDs never mutate (Fixes Audit Bug #9)
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setLastClickedIdx(null);
+  }, [activeGroup, decisionFilter, specialFilter, minStars, colorFilter, searchQuery, sortBy, page]);
 
   const focusedItem = items[focusedIndex] ?? null;
 
+  // Fetch focused photo detail ONLY when focused ID or its decision changes (Fixes Audit Bug #2)
   useEffect(() => {
     if (!focusedItem) {
       setFocusedDetail(null);
@@ -114,8 +175,8 @@ export function ReviewWorkspace({
     }
     let active = true;
     getPhotoDetail(engineMode, focusedItem.id)
-      .then((res) => {
-        if (active) setFocusedDetail(res);
+      .then((d) => {
+        if (active) setFocusedDetail(d);
       })
       .catch(() => {
         if (active) setFocusedDetail(null);
@@ -123,755 +184,1063 @@ export function ReviewWorkspace({
     return () => {
       active = false;
     };
-  }, [engineMode, focusedItem?.id, refreshToken, items]);
+  }, [
+    engineMode,
+    focusedItem?.id,
+    focusedItem?.decision.status,
+    focusedItem?.decision.overriddenCategory,
+    focusedItem?.decision.starRating,
+    focusedItem?.decision.colorLabel,
+    refreshToken,
+  ]);
 
-  async function applyQuickDecision(
-    photoId: string,
-    payload: {
-      status?: DecisionStatus;
-      overriddenCategory?: Exclude<GroupKey, "all"> | null;
-      clearOverride?: boolean;
+  // Auto-scroll focused card into view on arrow-key navigation (Fixes Audit Bug #15)
+  useEffect(() => {
+    if (!focusedItem) return;
+    const el = cardRefs.current.get(focusedItem.id);
+    el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [focusedItem?.id]);
+
+  const applyDecision = useCallback(
+    async (
+      target: PhotoCardItem,
+      patch: {
+        status?: DecisionStatus;
+        overriddenCategory?: Exclude<GroupKey, "all"> | null;
+        clearOverride?: boolean;
+        starRating?: number;
+        colorLabel?: ColorLabel;
+      },
+      allowAutoAdvance = false
+    ) => {
+      if (saving) return;
+      setSaving(true);
+      setErrorMsg(null);
+      try {
+        setUndoStack((prev) => [
+          ...prev.slice(-24),
+          {
+            photoId: target.id,
+            prevDecision: {
+              status: target.decision.status,
+              overriddenCategory: target.decision.overriddenCategory,
+              starRating: target.decision.starRating ?? 0,
+              colorLabel: target.decision.colorLabel ?? "none",
+            },
+          },
+        ]);
+
+        const updated = await patchDecision(engineMode, target.id, patch);
+        setFocusedDetail((cur) => (cur?.id === updated.id ? updated : cur));
+
+        if (allowAutoAdvance && autoAdvance && focusedIndex < items.length - 1) {
+          setFocusedIndex((i) => Math.min(items.length - 1, i + 1));
+        }
+        await fetchAll();
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : "Gagal menyimpan keputusan.");
+      } finally {
+        setSaving(false);
+      }
+    },
+    [engineMode, saving, autoAdvance, focusedIndex, items.length, fetchAll]
+  );
+
+  const handleUndo = useCallback(async () => {
+    if (undoStack.length === 0 || saving) return;
+    const last = undoStack[undoStack.length - 1];
+    setUndoStack((prev) => prev.slice(0, -1));
+    setSaving(true);
+    try {
+      await patchDecision(engineMode, last.photoId, {
+        status: last.prevDecision.status,
+        overriddenCategory: last.prevDecision.overriddenCategory,
+        clearOverride: last.prevDecision.overriddenCategory === null,
+        starRating: last.prevDecision.starRating ?? 0,
+        colorLabel: last.prevDecision.colorLabel ?? "none",
+      });
+      await fetchAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal membatalkan aksi terakhir.");
+    } finally {
+      setSaving(false);
     }
-  ) {
-    const updated = await patchDecision(engineMode, photoId, payload);
-    if (focusedDetail?.id === updated.id) setFocusedDetail(updated);
-    await fetchAll();
-  }
+  }, [engineMode, undoStack, saving, fetchAll]);
 
-  function toggleSelect(photoId: string) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(photoId)) next.delete(photoId);
-      else next.add(photoId);
-      return next;
-    });
-  }
-
-  async function runBulkAction(action: {
+  const runBulkAction = async (payload: {
+    photoIds?: string[];
+    group?: GroupKey;
     status?: DecisionStatus;
     ignoreFlags?: boolean;
-    applyToEntireGroup?: boolean;
-  }) {
-    if (busyBulk) return;
-    setBusyBulk(true);
+    onlyUndecided?: boolean;
+  }) => {
+    if (saving) return;
+    setSaving(true);
+    setErrorMsg(null);
     try {
-      const payload = action.applyToEntireGroup
-        ? { group: activeGroup, status: action.status, ignoreFlags: action.ignoreFlags }
-        : {
-            photoIds: Array.from(selectedIds),
-            status: action.status,
-            ignoreFlags: action.ignoreFlags,
-          };
       await bulkDecisions(engineMode, session.id, payload);
       setSelectedIds(new Set());
       await fetchAll();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Aksi massal gagal.");
     } finally {
-      setBusyBulk(false);
+      setSaving(false);
     }
-  }
+  };
 
-  async function handleQuickReanalyze(nextSettings?: SessionSettings) {
-    const target = nextSettings ?? quickSettings;
-    setReanalyzing(true);
-    try {
-      const res = await applySettingsAndReanalyze(engineMode, session.id, target);
-      onSessionUpdated(res.session);
-      setGroupCounts(res.groups);
-      onGroupsUpdated?.(res.groups);
-      await fetchAll();
-    } finally {
-      setReanalyzing(false);
-    }
-  }
-
-  function openCompare() {
-    const sel = Array.from(selectedIds);
-    if (sel.length === 2) {
-      setComparePair([sel[0], sel[1]]);
+  const openCompareFromSelection = useCallback(() => {
+    const chosen = Array.from(selectedIds);
+    if (chosen.length >= 2) {
+      setComparePair([chosen[0], chosen[1]]);
       return;
     }
-    // Convenience: if 0 or 1 selected, compare focused photo with its next neighbor
     if (items.length >= 2) {
-      const first = items[focusedIndex] ?? items[0];
-      const second = items[focusedIndex + 1] ?? items[focusedIndex - 1];
-      if (first && second) setComparePair([first.id, second.id]);
+      const a = items[focusedIndex] ?? items[0];
+      const b = items[focusedIndex + 1] ?? items[focusedIndex - 1] ?? items[1];
+      if (a && b && a.id !== b.id) {
+        setComparePair([a.id, b.id]);
+      }
     }
-  }
+  }, [selectedIds, items, focusedIndex]);
 
-  // Keyboard-first workflow: K=Keep, R=Reject, U=Reset, Arrows=Navigate, Space=Loupe 1:1, C=Compare
+  const openSurveyForFocused = useCallback(() => {
+    if (focusedItem?.clusterId) {
+      setSurveyClusterId(focusedItem.clusterId);
+      return;
+    }
+    const anyBurst = items.find((i) => i.clusterId);
+    if (anyBurst?.clusterId) {
+      setSurveyClusterId(anyBurst.clusterId);
+    } else {
+      setErrorMsg("Belum ada grup burst/duplikat pada tampilan ini. Coba naikkan sensitivitas burst di Pengaturan.");
+    }
+  }, [focusedItem, items]);
+
+  // Stable Keyboard Handler (Fixes Audit Bug #6 — Ctrl/Cmd guards + SettingsDrawer isolation + Undo!)
+  const kbRef = useRef({
+    focusedItem,
+    items,
+    focusedIndex,
+    loupePhotoId,
+    comparePair,
+    surveyClusterId,
+    settingsOpen,
+    density,
+    applyDecision,
+    handleUndo,
+    openCompareFromSelection,
+    openSurveyForFocused,
+  });
+  kbRef.current = {
+    focusedItem,
+    items,
+    focusedIndex,
+    loupePhotoId,
+    comparePair,
+    surveyClusterId,
+    settingsOpen,
+    density,
+    applyDecision,
+    handleUndo,
+    openCompareFromSelection,
+    openSurveyForFocused,
+  };
+
   useEffect(() => {
-    if (loupePhotoId || comparePair) return;
-    function onKeyDown(e: KeyboardEvent) {
-      const tag = (document.activeElement?.tagName || "").toUpperCase();
-      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
-      if (items.length === 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const cur = kbRef.current;
+      if (cur.loupePhotoId || cur.comparePair || cur.surveyClusterId || cur.settingsOpen) return;
+
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+      // Support Ctrl+Z / Cmd+Z Undo explicitly; ignore ALL other Ctrl/Cmd/Alt combinations!
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        void cur.handleUndo();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const cols = cur.density === "compact" ? 5 : cur.density === "large" ? 2 : 3;
+      const k = e.key.toLowerCase();
 
       if (e.key === "ArrowRight") {
         e.preventDefault();
-        setFocusedIndex((i) => Math.min(items.length - 1, i + 1));
+        setFocusedIndex((i) => Math.min(cur.items.length - 1, i + 1));
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         setFocusedIndex((i) => Math.max(0, i - 1));
-      } else if (e.key === " ") {
+      } else if (e.key === "ArrowDown") {
         e.preventDefault();
-        const target = items[focusedIndex];
-        if (target) setLoupePhotoId(target.id);
-      } else if (e.key.toLowerCase() === "k") {
+        setFocusedIndex((i) => Math.min(cur.items.length - 1, i + cols));
+      } else if (e.key === "ArrowUp") {
         e.preventDefault();
-        const target = items[focusedIndex];
-        if (target) applyQuickDecision(target.id, { status: "keep" });
-      } else if (e.key.toLowerCase() === "r") {
+        setFocusedIndex((i) => Math.max(0, i - cols));
+      } else if (e.key === " " && cur.focusedItem) {
         e.preventDefault();
-        const target = items[focusedIndex];
-        if (target) applyQuickDecision(target.id, { status: "reject" });
-      } else if (e.key.toLowerCase() === "u") {
+        setLoupePhotoId(cur.focusedItem.id);
+      } else if (k === "c") {
         e.preventDefault();
-        const target = items[focusedIndex];
-        if (target) applyQuickDecision(target.id, { status: "undecided" });
-      } else if (e.key.toLowerCase() === "c") {
+        cur.openCompareFromSelection();
+      } else if (k === "n") {
         e.preventDefault();
-        openCompare();
+        cur.openSurveyForFocused();
+      } else if (k === "f") {
+        e.preventDefault();
+        setFaceCropGrid((v) => !v);
+      } else if ((k === "k" || k === "p") && cur.focusedItem) {
+        e.preventDefault();
+        void cur.applyDecision(cur.focusedItem, { status: "keep" }, true);
+      } else if ((k === "r" || k === "x") && cur.focusedItem) {
+        e.preventDefault();
+        void cur.applyDecision(cur.focusedItem, { status: "reject" }, true);
+      } else if (k === "u" && cur.focusedItem) {
+        e.preventDefault();
+        void cur.applyDecision(cur.focusedItem, { status: "undecided" }, false);
+      } else if (["1", "2", "3", "4", "5"].includes(e.key) && cur.focusedItem) {
+        e.preventDefault();
+        void cur.applyDecision(cur.focusedItem, { starRating: Number(e.key) }, true);
+      } else if (e.key === "0" && cur.focusedItem) {
+        e.preventDefault();
+        void cur.applyDecision(cur.focusedItem, { starRating: 0 }, false);
+      } else if (["6", "7", "8", "9"].includes(e.key) && cur.focusedItem) {
+        e.preventDefault();
+        const colorMap: Record<string, ColorLabel> = {
+          "6": "red",
+          "7": "yellow",
+          "8": "green",
+          "9": "blue",
+        };
+        const chosen = colorMap[e.key];
+        const next = cur.focusedItem.decision.colorLabel === chosen ? "none" : chosen;
+        void cur.applyDecision(cur.focusedItem, { colorLabel: next }, false);
       }
-    }
+    };
+
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  });
+  }, []);
 
+  const handleCardSelectToggle = (e: React.MouseEvent, idx: number, photoId: string) => {
+    e.stopPropagation();
+    if (e.shiftKey && lastClickedIdx !== null) {
+      const lo = Math.min(lastClickedIdx, idx);
+      const hi = Math.max(lastClickedIdx, idx);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (let i = lo; i <= hi; i++) {
+          if (items[i]) next.add(items[i].id);
+        }
+        return next;
+      });
+    } else {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(photoId)) next.delete(photoId);
+        else next.add(photoId);
+        return next;
+      });
+    }
+    setLastClickedIdx(idx);
+  };
+
+  const allVisibleSelected = items.length > 0 && items.every((i) => selectedIds.has(i.id));
   const gridColsClass =
-    density === "S"
-      ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"
-      : density === "L"
+    density === "compact"
+      ? "grid-cols-2 sm:grid-cols-4 lg:grid-cols-5"
+      : density === "large"
         ? "grid-cols-1 sm:grid-cols-2"
-        : "grid-cols-2 lg:grid-cols-3";
+        : "grid-cols-2 md:grid-cols-3";
 
   const loupeIndex = loupePhotoId ? items.findIndex((i) => i.id === loupePhotoId) : -1;
-  const selectedArr = Array.from(selectedIds);
-  const canCompareExact = selectedArr.length === 2;
 
   return (
-    <div className="flex min-h-[calc(100vh-53px)] flex-col bg-darkroom-900 text-[#F4F1EA]">
-      {/* 3-Pane Studio Body */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[236px_1fr] xl:grid-cols-[236px_1fr_340px]">
-        {/* LEFT RAIL: AI Groups + Decisions + Inline Composition/Sensitivity */}
-        <aside className="flex flex-col gap-5 border-b border-darkroom-700 bg-darkroom-850 p-4 lg:border-b-0 lg:border-r">
-          {/* AI Detection Groups */}
-          <div className="space-y-1">
-            <p className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8E8880]">
-              GRUP DETEKSI AI
-            </p>
-            {GROUP_ORDER.map((key) => {
-              const active = activeGroup === key;
-              const count = groupCounts?.groups[key] ?? 0;
-              const countColor =
-                key === "all"
-                  ? "text-[#F4F1EA]"
-                  : CATEGORY_TEXT_COLORS[key] ?? "text-[#8E8880]";
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => {
-                    setActiveGroup(key);
-                    setPage(1);
-                    setSelectedIds(new Set());
-                  }}
-                  className={`flex w-full items-center justify-between rounded-sm px-2.5 py-1.5 text-left text-xs transition ${
-                    active
-                      ? "border-l-2 border-vermilion-500 bg-darkroom-750 font-semibold text-[#F4F1EA]"
-                      : "border-l-2 border-transparent text-[#C8C3BA] hover:bg-darkroom-800 hover:text-white"
-                  }`}
-                >
-                  <span>{GROUP_LABELS[key]}</span>
-                  <span className={`font-mono text-[11px] tabular-nums ${countColor}`}>{count}</span>
-                </button>
-              );
-            })}
-          </div>
+    <div className="flex flex-col bg-darkroom-canvas text-darkroom-ink lg:h-[calc(100vh-53px)] lg:overflow-hidden">
+      {/* Main 3-Pane Studio Shell (Locked Sticky Height on Desktop — Fixes Audit Bug #15!) */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[240px_1fr] xl:grid-cols-[240px_1fr_340px]">
+        {/* LEFT RAIL — AI Groups, Aftershoot Smart Filters & Decisions */}
+        <aside className="overflow-y-auto border-b border-darkroom-border bg-darkroom-surface p-4 lg:border-b-0 lg:border-r">
+          <div className="space-y-5">
+            {/* Aftershoot Smart Culling Views */}
+            <div>
+              <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.12em] text-darkroom-muted">
+                Filter Cerdas Aftershoot
+              </div>
+              <div className="space-y-1">
+                {(
+                  [
+                    ["all", "Semua Bingkai", counts?.total ?? 0, null],
+                    ["ai_picks", "AI Pilihan (Best in Burst)", null, Sparkles],
+                    ["duplicates", "Grup Burst / Duplikat", counts?.extras?.clustersCount ?? 0, Layers],
+                    ["eyes_closed", "Mata Tertutup (Kedip)", counts?.extras?.eyesClosedCount ?? 0, EyeOff],
+                  ] as const
+                ).map(([key, label, badge, Icon]) => {
+                  const active = specialFilter === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        setSpecialFilter(key);
+                        setPage(1);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-[3px] px-2.5 py-1.5 text-left text-xs transition ${
+                        active
+                          ? "bg-vermilion-500/15 font-medium text-vermilion-500"
+                          : "text-darkroom-muted hover:bg-darkroom-elevated hover:text-darkroom-ink"
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5 truncate">
+                        {Icon && <Icon className="h-3.5 w-3.5 shrink-0" />}
+                        <span className="truncate">{label}</span>
+                      </span>
+                      {badge !== null && (
+                        <span className="font-mono text-[10px]">{badge}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-          <div className="h-px bg-darkroom-700" />
+            {/* AI Detection Groups */}
+            <div className="border-t border-darkroom-border pt-4">
+              <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.12em] text-darkroom-muted">
+                Grup Deteksi AI
+              </div>
+              <div className="space-y-0.5">
+                {GROUP_ORDER.map((g) => {
+                  const active = activeGroup === g;
+                  const count = counts?.groups[g] ?? 0;
+                  return (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => {
+                        setActiveGroup(g);
+                        setPage(1);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-[3px] px-2.5 py-1.5 text-xs transition ${
+                        active
+                          ? "bg-darkroom-elevated font-medium text-darkroom-ink"
+                          : "text-darkroom-muted hover:bg-darkroom-elevated/60 hover:text-darkroom-ink"
+                      }`}
+                    >
+                      <span>{GROUP_LABELS[g]}</span>
+                      <span className="font-mono text-[10px]">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-          {/* Decision Status Filters */}
-          <div className="space-y-1">
-            <p className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8E8880]">
-              KEPUTUSAN FOTOGRAFER
-            </p>
-            {(
-              [
-                ["all", "Semua Status", groupCounts?.total ?? 0, "text-[#C8C3BA]"],
-                ["keep", "Simpan (Pick)", groupCounts?.decisions.keep ?? 0, "text-sage-400"],
-                ["reject", "Tolak (Reject)", groupCounts?.decisions.reject ?? 0, "text-vermilion-500"],
-                ["undecided", "Belum Diputuskan", groupCounts?.decisions.undecided ?? 0, "text-[#8E8880]"],
-              ] as Array<[DecisionStatus | "all", string, number, string]>
-            ).map(([statusKey, label, count, numColor]) => (
-              <button
-                key={statusKey}
-                type="button"
-                onClick={() => {
-                  setDecisionFilter(statusKey);
-                  setPage(1);
-                }}
-                className={`flex w-full items-center justify-between rounded-sm px-2.5 py-1.5 text-left text-xs transition ${
-                  decisionFilter === statusKey
-                    ? "bg-darkroom-750 font-semibold text-[#F4F1EA]"
-                    : "text-[#ABA59B] hover:bg-darkroom-800 hover:text-white"
-                }`}
-              >
-                <span>{label}</span>
-                <span className={`font-mono text-[11px] tabular-nums ${numColor}`}>{count}</span>
-              </button>
-            ))}
-          </div>
+            {/* Decision Status Filter */}
+            <div className="border-t border-darkroom-border pt-4">
+              <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.12em] text-darkroom-muted">
+                Status Keputusan
+              </div>
+              <div className="space-y-0.5">
+                {(
+                  [
+                    ["all", "Semua Status", counts?.total ?? 0],
+                    ["keep", "Simpan (Keep)", counts?.decisions.keep ?? 0],
+                    ["reject", "Tolak (Reject)", counts?.decisions.reject ?? 0],
+                    ["undecided", "Belum Diputuskan", counts?.decisions.undecided ?? 0],
+                  ] as Array<[DecisionStatus | "all", string, number]>
+                ).map(([st, lbl, cnt]) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => {
+                      setDecisionFilter(st);
+                      setPage(1);
+                    }}
+                    className={`flex w-full items-center justify-between rounded-[3px] px-2.5 py-1.5 text-xs transition ${
+                      decisionFilter === st
+                        ? "bg-darkroom-elevated font-medium text-darkroom-ink"
+                        : "text-darkroom-muted hover:bg-darkroom-elevated/60 hover:text-darkroom-ink"
+                    }`}
+                  >
+                    <span>{lbl}</span>
+                    <span className="font-mono text-[10px]">{cnt}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
 
-          <div className="h-px bg-darkroom-700" />
+            {/* Stars & Color Label Filter */}
+            <div className="space-y-2.5 border-t border-darkroom-border pt-4">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-darkroom-muted">
+                  <span>Minimal Bintang</span>
+                  {minStars > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setMinStars(0)}
+                      className="text-vermilion-500 hover:underline"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => {
+                        setMinStars((cur) => (cur === n ? 0 : n));
+                        setPage(1);
+                      }}
+                      className="p-0.5"
+                    >
+                      <Star
+                        className={`h-3.5 w-3.5 ${
+                          n <= minStars ? "fill-[#D9A14A] text-[#D9A14A]" : "text-darkroom-muted/50"
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-          {/* Quick Composition & Sensitivity */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8E8880]">
-                KOMPOSISI &amp; BATAS
-              </p>
+              <div>
+                <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-darkroom-muted">
+                  <span>Label Warna</span>
+                  {colorFilter !== "all" && (
+                    <button
+                      type="button"
+                      onClick={() => setColorFilter("all")}
+                      className="text-vermilion-500 hover:underline"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {COLOR_LABELS.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      title={c.name}
+                      onClick={() => {
+                        setColorFilter((cur) => (cur === c.id ? "all" : c.id));
+                        setPage(1);
+                      }}
+                      style={{ backgroundColor: c.hex }}
+                      className={`h-3.5 w-3.5 rounded-full transition ${
+                        colorFilter === c.id
+                          ? "ring-2 ring-white ring-offset-1 ring-offset-darkroom-surface"
+                          : "opacity-55 hover:opacity-100"
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Settings Shortcut */}
+            <div className="border-t border-darkroom-border pt-4">
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="font-mono text-[10px] text-[#ABA59B] underline decoration-darkroom-600 underline-offset-2 hover:text-white"
+                className="flex w-full items-center justify-center gap-1.5 rounded-[3px] border border-darkroom-border bg-darkroom-elevated py-2 font-mono text-[11px] text-darkroom-ink hover:border-vermilion-500"
               >
-                Semua
+                <SlidersHorizontal className="h-3.5 w-3.5 text-vermilion-500" />
+                Preset & Sensitivitas AI
               </button>
             </div>
-
-            <div className="grid grid-cols-3 gap-1">
-              {(
-                [
-                  ["center", "CENTER"],
-                  ["thirds", "1/3"],
-                  ["free", "BEBAS"],
-                ] as Array<[CompositionMode, string]>
-              ).map(([modeVal, label]) => {
-                const active = quickSettings.compositionMode === modeVal;
-                return (
-                  <button
-                    key={modeVal}
-                    type="button"
-                    onClick={() => {
-                      const next = { ...quickSettings, compositionMode: modeVal };
-                      setQuickSettings(next);
-                      handleQuickReanalyze(next);
-                    }}
-                    className={`rounded py-1.5 font-mono text-[10px] font-semibold transition ${
-                      active
-                        ? "bg-[#F4F1EA] text-[#141312]"
-                        : "bg-darkroom-750 text-[#8E8880] hover:text-white"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-[#ABA59B]">Blur</span>
-                <span className="font-mono text-[10px] tabular-nums text-[#F4F1EA]">
-                  {quickSettings.thresholds.blur.toFixed(2)}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0.1}
-                max={0.9}
-                step={0.05}
-                value={quickSettings.thresholds.blur}
-                onChange={(e) =>
-                  setQuickSettings((p) => ({
-                    ...p,
-                    thresholds: { ...p.thresholds, blur: parseFloat(e.target.value) },
-                  }))
-                }
-                className="studio-slider w-full"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-[#ABA59B]">Overexposed</span>
-                <span className="font-mono text-[10px] tabular-nums text-vermilion-500">
-                  {quickSettings.thresholds.overexposed.toFixed(2)}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0.1}
-                max={0.9}
-                step={0.05}
-                value={quickSettings.thresholds.overexposed}
-                onChange={(e) =>
-                  setQuickSettings((p) => ({
-                    ...p,
-                    thresholds: { ...p.thresholds, overexposed: parseFloat(e.target.value) },
-                  }))
-                }
-                className="studio-slider w-full"
-              />
-            </div>
-
-            <button
-              type="button"
-              disabled={reanalyzing}
-              onClick={() => handleQuickReanalyze()}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded border border-darkroom-600 bg-darkroom-750 py-2 text-[11px] font-semibold text-[#F4F1EA] transition hover:bg-darkroom-700 disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3 w-3 ${reanalyzing ? "animate-spin" : ""}`} />
-              {reanalyzing ? "Menganalisis..." : "Analisis Ulang (Instan)"}
-            </button>
           </div>
         </aside>
 
-        {/* CENTER STAGE: Contact Sheet */}
-        <section className="flex min-w-0 flex-col bg-darkroom-900">
-          {/* Sub-Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-darkroom-700 px-4 py-2.5">
-            <div className="flex items-baseline gap-3">
-              <h1 className="font-serif text-[15px] text-[#F4F1EA]">
-                {GROUP_LABELS[activeGroup]}
-              </h1>
-              <span className="font-mono text-[11px] text-[#8E8880] tabular-nums">
-                {items.length} DITAMPILKAN
-                {selectedIds.size > 0 ? ` · ${selectedIds.size} DIPILIH` : ""}
+        {/* CENTER — Pro Contact Sheet Toolbar + Scrollable Thumbnail Grid */}
+        <section className="flex min-h-0 flex-col bg-darkroom-canvas">
+          {/* Top Pro Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-darkroom-border bg-darkroom-surface/80 px-4 py-2.5">
+            {/* Search & Sort */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-darkroom-muted" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Cari file / EXIF..."
+                  className="w-36 rounded-[3px] border border-darkroom-border bg-darkroom-canvas py-1 pl-8 pr-2 font-mono text-[11px] text-darkroom-ink placeholder:text-darkroom-muted/70 outline-none focus:border-vermilion-500 sm:w-44"
+                />
+              </div>
+
+              <select
+                aria-label="Urutkan"
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value as SortMode);
+                  setPage(1);
+                }}
+                className="rounded-[3px] border border-darkroom-border bg-darkroom-canvas px-2 py-1 font-mono text-[11px] text-darkroom-ink outline-none focus:border-vermilion-500"
+              >
+                <option value="time">Urut: Waktu Ambil</option>
+                <option value="cluster">Urut: Grup Burst</option>
+                <option value="score">Urut: Skor AI</option>
+                <option value="sharpness">Urut: Ketajaman</option>
+                <option value="stars">Urut: Bintang</option>
+                <option value="filename">Urut: Nama File</option>
+              </select>
+
+              {/* Density S/M/L */}
+              <div className="hidden items-center rounded-[3px] border border-darkroom-border bg-darkroom-canvas p-0.5 font-mono text-[10px] sm:flex">
+                {(
+                  [
+                    ["compact", "S"],
+                    ["standard", "M"],
+                    ["large", "L"],
+                  ] as Array<[GridDensity, string]>
+                ).map(([d, lbl]) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setDensity(d)}
+                    className={`rounded-[2px] px-2 py-0.5 ${
+                      density === d ? "bg-darkroom-elevated text-darkroom-ink" : "text-darkroom-muted"
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Aftershoot Action Controls */}
+            <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+              <button
+                type="button"
+                onClick={openSurveyForFocused}
+                className="inline-flex items-center gap-1 rounded-[3px] border border-darkroom-border bg-darkroom-elevated px-2 py-1 text-darkroom-ink hover:border-vermilion-500"
+                title="Buka Survey Mode grup duplikat (N)"
+              >
+                <Layers className="h-3 w-3 text-vermilion-500" /> Survey (N)
+              </button>
+
+              <button
+                type="button"
+                onClick={openCompareFromSelection}
+                className="inline-flex items-center gap-1 rounded-[3px] border border-darkroom-border bg-darkroom-elevated px-2 py-1 text-darkroom-ink hover:border-darkroom-muted"
+                title="Bandingkan A/B (C)"
+              >
+                <Columns2 className="h-3 w-3" /> A/B (C)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFaceCropGrid((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-[3px] border px-2 py-1 ${
+                  faceCropGrid
+                    ? "border-vermilion-500 bg-vermilion-500 text-white"
+                    : "border-darkroom-border bg-darkroom-elevated text-darkroom-muted hover:text-darkroom-ink"
+                }`}
+                title="Zoom wajah di semua kartu grid (F)"
+              >
+                <User className="h-3 w-3" /> Wajah (F)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAutoAdvance((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-[3px] border px-2 py-1 ${
+                  autoAdvance
+                    ? "border-sage-500/60 bg-sage-600/15 text-sage-400"
+                    : "border-darkroom-border bg-darkroom-elevated text-darkroom-muted"
+                }`}
+                title="Otomatis maju ke foto berikutnya setelah K/R/1-5"
+              >
+                <FastForward className="h-3 w-3" /> Auto
+              </button>
+
+              <button
+                type="button"
+                disabled={undoStack.length === 0 || saving}
+                onClick={() => void handleUndo()}
+                className="inline-flex items-center gap-1 rounded-[3px] border border-darkroom-border bg-darkroom-elevated px-2 py-1 text-darkroom-ink disabled:opacity-35"
+                title="Batalkan aksi terakhir (Ctrl+Z)"
+              >
+                <Undo2 className="h-3 w-3" />
+              </button>
+
+              {/* Toggle Inspector on < xl viewports */}
+              <button
+                type="button"
+                onClick={() => setMobileInspectorOpen((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-[3px] border border-darkroom-border bg-darkroom-elevated px-2 py-1 text-darkroom-ink xl:hidden"
+                title="Buka/Tutup Inspektor"
+              >
+                <PanelRight className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+
+          {/* Bulk Action Bar (Visible when items selected OR inside defect group) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-darkroom-border bg-darkroom-canvas px-4 py-1.5 font-mono text-[10px]">
+            <div className="flex items-center gap-2 text-darkroom-muted">
+              <button
+                type="button"
+                onClick={() => {
+                  if (allVisibleSelected) setSelectedIds(new Set());
+                  else setSelectedIds(new Set(items.map((i) => i.id)));
+                }}
+                className="text-darkroom-ink hover:text-vermilion-500"
+              >
+                {allVisibleSelected ? "Batal Pilih Halaman" : `Pilih Halaman (${items.length})`}
+              </button>
+              <span>·</span>
+              <span>
+                Menampilkan {items.length} dari {totalFiltered} foto
+                {selectedIds.size > 0 ? ` · ${selectedIds.size} dipilih` : ""}
               </span>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              {/* Grid Density S/M/L */}
-              <div className="mr-1 hidden items-center rounded border border-darkroom-700 bg-darkroom-850 p-0.5 sm:flex">
-                {(["S", "M", "L"] as const).map((sz) => (
-                  <button
-                    key={sz}
-                    type="button"
-                    onClick={() => setDensity(sz)}
-                    className={`rounded-sm px-2 py-0.5 font-mono text-[10px] ${
-                      density === sz
-                        ? "bg-darkroom-700 font-semibold text-[#F4F1EA]"
-                        : "text-[#8E8880] hover:text-white"
-                    }`}
-                  >
-                    {sz}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  selectedIds.size === items.length
-                    ? setSelectedIds(new Set())
-                    : setSelectedIds(new Set(items.map((i) => i.id)))
-                }
-                className="rounded border border-darkroom-700 bg-darkroom-850 px-2.5 py-1 text-[11px] text-[#C8C3BA] hover:border-darkroom-600 hover:text-white"
-              >
-                {selectedIds.size === items.length && items.length > 0 ? "Batal Pilih" : "Pilih Semua"}
-              </button>
-
               {selectedIds.size > 0 ? (
                 <>
                   <button
                     type="button"
-                    disabled={busyBulk}
-                    onClick={() => runBulkAction({ status: "keep" })}
-                    className="rounded bg-sage-600 px-2.5 py-1 text-[11px] font-semibold text-[#F4F1EA] hover:bg-[#196B4C]"
+                    disabled={saving}
+                    onClick={() =>
+                      void runBulkAction({ photoIds: Array.from(selectedIds), status: "keep" })
+                    }
+                    className="rounded-[2px] border border-sage-500/60 bg-sage-600/20 px-2 py-0.5 text-sage-400 hover:bg-sage-600/30"
                   >
                     Simpan ({selectedIds.size})
                   </button>
                   <button
                     type="button"
-                    disabled={busyBulk}
-                    onClick={() => runBulkAction({ status: "reject" })}
-                    className="rounded border border-[#6E2D1E] bg-[#2A1A17] px-2.5 py-1 text-[11px] font-medium text-[#E8B4A8] hover:bg-[#3A211C]"
+                    disabled={saving}
+                    onClick={() =>
+                      void runBulkAction({ photoIds: Array.from(selectedIds), status: "reject" })
+                    }
+                    className="rounded-[2px] border border-vermilion-500/60 bg-vermilion-500/15 px-2 py-0.5 text-vermilion-500 hover:bg-vermilion-500/25"
                   >
-                    Tolak
+                    Tolak ({selectedIds.size})
                   </button>
                   <button
                     type="button"
-                    disabled={busyBulk}
-                    onClick={() => runBulkAction({ ignoreFlags: true })}
-                    className="rounded border border-darkroom-700 bg-darkroom-850 px-2.5 py-1 text-[11px] text-[#ABA59B] hover:text-white"
+                    disabled={saving}
+                    onClick={() =>
+                      void runBulkAction({ photoIds: Array.from(selectedIds), ignoreFlags: true })
+                    }
+                    className="rounded-[2px] border border-darkroom-border bg-darkroom-elevated px-2 py-0.5 text-darkroom-ink"
                   >
                     Abaikan Flag
                   </button>
                 </>
               ) : (
                 activeGroup !== "all" &&
-                items.length > 0 && (
+                activeGroup !== "bagus" && (
                   <button
                     type="button"
-                    disabled={busyBulk}
-                    onClick={() => runBulkAction({ status: "reject", applyToEntireGroup: true })}
-                    className="rounded border border-[#6E2D1E] bg-[#2A1A17] px-2.5 py-1 text-[11px] text-[#E8B4A8] hover:bg-[#3A211C]"
+                    disabled={saving}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Tolak semua foto yang BELUM DIPUTUSKAN di grup "${GROUP_LABELS[activeGroup]}"? Foto yang sudah ditandai Simpan tidak akan berubah.`
+                        )
+                      ) {
+                        void runBulkAction({
+                          group: activeGroup,
+                          status: "reject",
+                          onlyUndecided: true,
+                        });
+                      }
+                    }}
+                    className="rounded-[2px] border border-vermilion-500/50 bg-vermilion-500/10 px-2 py-0.5 text-vermilion-500 hover:bg-vermilion-500/20"
                   >
-                    Tolak Semua di Grup
+                    Tolak Sisa Grup {GROUP_LABELS[activeGroup]}
                   </button>
                 )
               )}
-
-              <button
-                type="button"
-                disabled={items.length < 2}
-                onClick={openCompare}
-                className={`rounded border px-2.5 py-1 text-[11px] font-semibold transition disabled:opacity-40 ${
-                  canCompareExact
-                    ? "border-[#F4F1EA] bg-darkroom-750 text-[#F4F1EA]"
-                    : "border-darkroom-600 bg-darkroom-800 text-[#C8C3BA] hover:text-white"
-                }`}
-              >
-                Bandingkan A/B {canCompareExact ? "(2)" : ""}
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                className="rounded border border-darkroom-700 bg-darkroom-850 p-1.5 text-[#ABA59B] hover:text-white xl:hidden"
-                title="Pengaturan & Mesin"
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-              </button>
             </div>
           </div>
 
-          {/* Contact Sheet Grid */}
-          <div className="flex-1 overflow-y-auto p-4">
+          {errorMsg && (
+            <div className="mx-4 mt-3 flex items-center justify-between rounded-[3px] border border-vermilion-500/50 bg-vermilion-500/10 px-3 py-2 text-xs text-vermilion-500">
+              <span>{errorMsg}</span>
+              <button type="button" onClick={() => setErrorMsg(null)}>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Scrollable Contact Sheet Grid */}
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
             {loading && items.length === 0 ? (
-              <div className="py-20 text-center font-mono text-xs text-[#757068]">
+              <div className="py-20 text-center font-mono text-xs text-darkroom-muted">
                 MEMUAT CONTACT SHEET...
               </div>
             ) : items.length === 0 ? (
-              <div className="rounded border border-darkroom-700 bg-darkroom-850 py-20 text-center text-sm text-[#8E8880]">
-                Tidak ada foto pada grup atau filter ini.
+              <div className="rounded-[3px] border border-darkroom-border bg-darkroom-surface py-16 text-center">
+                <p className="text-sm text-darkroom-ink">Tidak ada foto yang cocok dengan filter ini.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveGroup("all");
+                    setDecisionFilter("all");
+                    setSpecialFilter("all");
+                    setMinStars(0);
+                    setColorFilter("all");
+                    setSearchQuery("");
+                    setPage(1);
+                  }}
+                  className="mt-3 rounded-[3px] border border-darkroom-border px-3 py-1.5 font-mono text-[11px] text-darkroom-ink hover:border-vermilion-500"
+                >
+                  Reset Semua Filter
+                </button>
               </div>
             ) : (
-              <div className={`grid gap-3.5 ${gridColsClass}`}>
-                {items.map((item, idx) => {
-                  const isFocused = idx === focusedIndex;
-                  const isSelected = selectedIds.has(item.id);
-                  const activeFlags = DEFECT_CATEGORIES.filter((c) => Boolean(item.flags[c]));
+              <>
+                <div className={`grid gap-3 ${gridColsClass}`}>
+                  {items.map((item, idx) => {
+                    const isFocused = idx === focusedIndex;
+                    const isSelected = selectedIds.has(item.id);
+                    const isPending = !item.primaryCategory && !item.decision.overriddenCategory && !item.analysisError;
+                    const isError = Boolean(item.analysisError);
+                    const face = item.faces?.[0] ?? null;
+                    const cxPct = face ? Math.max(0, Math.min(100, (face.x + face.w / 2) * 100)) : 50;
+                    const cyPct = face ? Math.max(0, Math.min(100, (face.y + face.h / 2) * 100)) : 40;
+                    const zoomScale = face ? Math.max(2.0, Math.min(4.2, 0.7 / Math.max(face.w, face.h, 0.16))) : 1.7;
+                    const colorObj = COLOR_LABELS.find((c) => c.id === item.decision.colorLabel);
+                    const stars = item.decision.starRating ?? 0;
 
-                  const borderTone =
-                    isFocused
-                      ? "border-[#F4F1EA] ring-1 ring-[#F4F1EA]/40"
-                      : item.decision.status === "keep"
-                        ? "border-sage-600"
-                        : item.decision.status === "reject"
-                          ? "border-[#7A2D1C] opacity-75"
-                          : "border-darkroom-700 hover:border-darkroom-600";
-
-                  const primaryTag = item.decision.overriddenCategory
-                    ? `${GROUP_LABELS[item.decision.overriddenCategory]} (Manual)`
-                    : activeFlags.length === 0
-                      ? "BAGUS"
-                      : activeFlags
-                          .slice(0, 2)
-                          .map((f) => {
-                            const p = item.probabilities[f] ?? 0;
-                            return `${GROUP_LABELS[f].toUpperCase()} ${Math.round(p * 100)}%`;
-                          })
-                          .join(" · ");
-
-                  const primaryColorKey =
-                    item.decision.overriddenCategory || activeFlags[0] || "bagus";
-
-                  return (
-                    <div
-                      key={item.id}
-                      onClick={() => setFocusedIndex(idx)}
-                      onDoubleClick={() => setLoupePhotoId(item.id)}
-                      className={`group relative flex cursor-pointer flex-col overflow-hidden rounded border-2 bg-darkroom-800 transition ${borderTone}`}
-                    >
-                      {/* Checkbox */}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleSelect(item.id);
+                    return (
+                      <div
+                        key={item.id}
+                        ref={(el) => {
+                          if (el) cardRefs.current.set(item.id, el);
+                          else cardRefs.current.delete(item.id);
                         }}
-                        aria-label={`Pilih ${item.filename}`}
-                        className={`absolute left-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-sm border transition ${
-                          isSelected
-                            ? "border-vermilion-500 bg-vermilion-600 text-white"
-                            : "border-[#F4F1EA]/40 bg-darkroom-950/60 text-transparent opacity-0 group-hover:opacity-100"
+                        onClick={() => setFocusedIndex(idx)}
+                        onDoubleClick={() => setLoupePhotoId(item.id)}
+                        className={`group cursor-pointer overflow-hidden rounded-[3px] border bg-darkroom-surface transition ${
+                          isFocused
+                            ? "border-vermilion-500 ring-1 ring-vermilion-500/70"
+                            : isSelected
+                              ? "border-darkroom-ink/70"
+                              : "border-darkroom-border hover:border-darkroom-muted"
                         }`}
                       >
-                        <Check className="h-3.5 w-3.5" />
-                      </button>
+                        {/* Thumbnail Canvas */}
+                        <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#0E0D0C]">
+                          {item.thumbUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={item.thumbUrl}
+                              alt={item.filename}
+                              loading="lazy"
+                              style={
+                                faceCropGrid
+                                  ? {
+                                      objectPosition: `${cxPct}% ${cyPct}%`,
+                                      transform: `scale(${zoomScale})`,
+                                      transformOrigin: `${cxPct}% ${cyPct}%`,
+                                    }
+                                  : undefined
+                              }
+                              className={`h-full w-full object-cover transition duration-150 ${
+                                item.decision.status === "reject" ? "opacity-45 grayscale-[30%]" : ""
+                              }`}
+                            />
+                          ) : (
+                            <div className="flex h-full items-center justify-center font-mono text-[10px] text-darkroom-muted">
+                              {isError ? "GAGAL DEKODE" : "MEMPROSES..."}
+                            </div>
+                          )}
 
-                      {/* Thumbnail */}
-                      <div className="aspect-[4/3] w-full overflow-hidden bg-darkroom-900">
-                        {item.thumbUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={item.thumbUrl}
-                            alt={item.filename}
-                            loading="lazy"
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-full items-center justify-center font-mono text-[10px] text-[#757068]">
-                            MENUNGGU...
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Monospace Contact-Sheet Footer */}
-                      <div className="space-y-1 px-2.5 py-2 font-mono">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-[11px] text-[#F4F1EA]" title={item.filename}>
-                            {item.filename}
-                          </span>
-                          <span className="shrink-0 text-[10px] font-semibold">
-                            {item.decision.status === "keep" ? (
-                              <span className="text-sage-400">● SIMPAN</span>
-                            ) : item.decision.status === "reject" ? (
-                              <span className="text-vermilion-500">✕ TOLAK</span>
-                            ) : isFocused ? (
-                              <span className="text-[#F4F1EA]">[AKTIF]</span>
-                            ) : (
-                              <span className="text-[#757068]">BELUM</span>
-                            )}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2 text-[10px]">
-                          <span
-                            className={`truncate font-semibold ${
-                              CATEGORY_TEXT_COLORS[primaryColorKey] ?? "text-[#8E8880]"
+                          {/* Multi-select checkbox (Shift+Click range supported!) */}
+                          <button
+                            type="button"
+                            onClick={(e) => handleCardSelectToggle(e, idx, item.id)}
+                            aria-label={`Pilih ${item.filename}`}
+                            className={`absolute left-2 top-2 flex h-4 w-4 items-center justify-center rounded-[2px] border transition ${
+                              isSelected
+                                ? "border-vermilion-500 bg-vermilion-500 text-white"
+                                : "border-white/50 bg-black/50 text-transparent opacity-0 group-hover:opacity-100"
                             }`}
                           >
-                            {primaryTag}
-                          </span>
-                          <span className="shrink-0 text-[#8E8880]">
-                            {item.exifSummary
-                              ? item.exifSummary.split(" · ").slice(0, 2).join(" · ")
-                              : `${item.width}×${item.height}`}
-                          </span>
+                            <Check className="h-3 w-3" />
+                          </button>
+
+                          {/* Top-right badges: Decision + Blink + Burst */}
+                          <div className="absolute right-1.5 top-1.5 flex flex-wrap justify-end gap-1">
+                            {item.eyesClosed && (
+                              <span
+                                title="Mata tertutup terdeteksi"
+                                className="inline-flex items-center gap-0.5 rounded-[2px] bg-vermilion-500 px-1 py-0.5 font-mono text-[8px] font-semibold text-white"
+                              >
+                                <EyeOff className="h-2.5 w-2.5" /> KEDIP
+                              </span>
+                            )}
+                            {item.decision.status === "keep" && (
+                              <span className="rounded-[2px] bg-sage-600 px-1.5 py-0.5 font-mono text-[8px] font-semibold text-white">
+                                SIMPAN
+                              </span>
+                            )}
+                            {item.decision.status === "reject" && (
+                              <span className="rounded-[2px] bg-vermilion-500 px-1.5 py-0.5 font-mono text-[8px] font-semibold text-white">
+                                TOLAK
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Bottom-left Burst Stack pill */}
+                          {item.clusterId && (item.clusterSize ?? 1) > 1 && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSurveyClusterId(item.clusterId!);
+                              }}
+                              className={`absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded-[2px] px-1.5 py-0.5 font-mono text-[8px] font-medium backdrop-blur-sm ${
+                                item.isClusterPick
+                                  ? "bg-sage-600/90 text-white"
+                                  : "bg-darkroom-canvas/85 text-darkroom-ink hover:bg-vermilion-500 hover:text-white"
+                              }`}
+                              title="Klik untuk buka Survey Mode grup burst ini"
+                            >
+                              <Layers className="h-2.5 w-2.5" />
+                              {item.isClusterPick ? `AI PICK · ${item.clusterSize}` : `BURST · ${item.clusterSize}`}
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Card Footer — Fixed Pending/Error labeling (Audit Bug #7!) */}
+                        <div className="px-2.5 py-2">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <p className="truncate font-mono text-[10px] font-medium text-darkroom-ink">
+                              {item.filename}
+                            </p>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {colorObj && (
+                                <span
+                                  className="h-2 w-2 rounded-full"
+                                  style={{ backgroundColor: colorObj.hex }}
+                                />
+                              )}
+                              {stars > 0 && (
+                                <span className="inline-flex items-center font-mono text-[9px] text-[#D9A14A]">
+                                  <Star className="mr-0.5 h-2.5 w-2.5 fill-[#D9A14A]" />
+                                  {stars}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="mt-0.5 flex items-center justify-between gap-1 font-mono text-[9px]">
+                            <span
+                              className={
+                                isPending
+                                  ? CATEGORY_TEXT_COLORS.pending
+                                  : isError
+                                    ? CATEGORY_TEXT_COLORS.error
+                                    : CATEGORY_TEXT_COLORS[item.effectiveCategory] ?? "text-darkroom-muted"
+                              }
+                            >
+                              {isPending
+                                ? "MENUNGGU ANALISIS"
+                                : isError
+                                  ? "GAGAL ANALISIS"
+                                  : (GROUP_LABELS[item.effectiveCategory as GroupKey] ?? item.effectiveCategory).toUpperCase()}
+                            </span>
+                            <span className="truncate text-darkroom-muted">
+                              {item.exifSummary || (item.qualityScore ? `Skor ${item.qualityScore.toFixed(0)}` : "")}
+                            </span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                    );
+                  })}
+                </div>
 
-            {totalPages > 1 && (
-              <div className="mt-5 flex items-center justify-center gap-3 font-mono text-[11px] text-[#8E8880]">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="rounded border border-darkroom-700 px-3 py-1.5 hover:bg-darkroom-800 disabled:opacity-40"
-                >
-                  SEBELUMNYA
-                </button>
-                <span className="tabular-nums">
-                  HAL {page} / {totalPages}
-                </span>
-                <button
-                  type="button"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="rounded border border-darkroom-700 px-3 py-1.5 hover:bg-darkroom-800 disabled:opacity-40"
-                >
-                  BERIKUTNYA
-                </button>
-              </div>
+                {/* Pagination */}
+                {totalPages > 1 && (
+                  <div className="mt-5 flex items-center justify-center gap-3 font-mono text-xs">
+                    <button
+                      type="button"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="rounded-[3px] border border-darkroom-border px-3 py-1 text-darkroom-ink disabled:opacity-40"
+                    >
+                      Sebelumnya
+                    </button>
+                    <span className="text-darkroom-muted">
+                      Halaman {page} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={page >= totalPages}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      className="rounded-[3px] border border-darkroom-border px-3 py-1 text-darkroom-ink disabled:opacity-40"
+                    >
+                      Berikutnya
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         </section>
 
-        {/* RIGHT PERSISTENT INSPECTOR (Zero Context-Switching!) */}
-        <aside className="hidden flex-col gap-3.5 overflow-y-auto border-l border-darkroom-700 bg-darkroom-850 p-4 xl:flex">
-          {!focusedDetail ? (
-            <div className="flex flex-1 items-center justify-center text-center font-mono text-xs text-[#757068]">
-              Pilih foto di Contact Sheet untuk melihat histogram &amp; diagnostik AI.
+        {/* RIGHT PERSISTENT INSPECTOR (Uses fast thumbUrl — Fixes Audit Bug #15!) */}
+        <aside
+          className={`${
+            mobileInspectorOpen
+              ? "fixed inset-y-[53px] right-0 z-40 w-[340px] shadow-2xl"
+              : "hidden xl:flex"
+          } flex-col overflow-y-auto border-l border-darkroom-border bg-darkroom-surface p-4`}
+        >
+          {mobileInspectorOpen && (
+            <div className="mb-3 flex items-center justify-between xl:hidden">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-darkroom-muted">
+                Inspektor Foto
+              </span>
+              <button type="button" onClick={() => setMobileInspectorOpen(false)}>
+                <X className="h-4 w-4 text-darkroom-muted" />
+              </button>
             </div>
-          ) : (
-            <>
+          )}
+
+          {focusedDetail ? (
+            <div className="space-y-4">
+              {/* Compact Preview using fast 480px thumbUrl (zero 45MP decode lag!) */}
+              <div
+                onClick={() => setLoupePhotoId(focusedDetail.id)}
+                className="group relative aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-[3px] border border-darkroom-border bg-[#0E0D0C]"
+              >
+                {(focusedDetail.thumbUrl ?? focusedDetail.originalUrl) && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={focusedDetail.thumbUrl ?? focusedDetail.originalUrl}
+                    alt={focusedDetail.filename}
+                    className="h-full w-full object-contain"
+                  />
+                )}
+                <span className="absolute bottom-1.5 right-1.5 rounded-[2px] bg-darkroom-canvas/85 px-1.5 py-0.5 font-mono text-[9px] text-darkroom-ink opacity-80 group-hover:opacity-100">
+                  Klik / Space = Loupe 1:1
+                </span>
+              </div>
+
               <div>
-                <p className="truncate font-mono text-xs font-semibold text-[#F4F1EA]">
+                <h3 className="truncate font-mono text-xs font-medium text-darkroom-ink">
                   {focusedDetail.filename}
-                </p>
-                <p className="mt-0.5 font-mono text-[10px] text-[#8E8880] tabular-nums">
-                  {focusedDetail.width} × {focusedDetail.height} px ·{" "}
-                  {(focusedDetail.features.resolution_mp ?? 0).toFixed(1)} MP
+                </h3>
+                <p className="mt-0.5 font-mono text-[10px] text-darkroom-muted">
+                  {focusedDetail.width}×{focusedDetail.height}
                   {focusedDetail.exifSummary ? ` · ${focusedDetail.exifSummary}` : ""}
                 </p>
               </div>
 
-              {/* Live Preview + Loupe Trigger */}
-              <button
-                type="button"
-                onClick={() => setLoupePhotoId(focusedDetail.id)}
-                className="group relative aspect-[4/3] w-full overflow-hidden rounded border border-darkroom-600 bg-darkroom-900"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={focusedDetail.originalUrl}
-                  alt={focusedDetail.filename}
-                  className="h-full w-full object-cover"
-                />
-                <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded bg-darkroom-950/85 px-2 py-1 font-mono text-[10px] text-[#F4F1EA]">
-                  <ZoomIn className="h-3 w-3" /> Space · Zoom 1:1
-                </span>
-              </button>
-
-              {/* Keep / Reject */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => applyQuickDecision(focusedDetail.id, { status: "keep" })}
-                  className={`rounded py-2 text-xs font-semibold transition ${
-                    focusedDetail.decision.status === "keep"
-                      ? "bg-sage-600 text-[#F4F1EA]"
-                      : "border border-darkroom-600 bg-darkroom-750 text-[#C8C3BA] hover:border-sage-600 hover:text-white"
-                  }`}
-                >
-                  Simpan (K)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyQuickDecision(focusedDetail.id, { status: "reject" })}
-                  className={`rounded py-2 text-xs font-semibold transition ${
-                    focusedDetail.decision.status === "reject"
-                      ? "bg-[#B9381C] text-[#F4F1EA]"
-                      : "border border-[#6E2D1E] bg-[#2A1A17] text-[#E8B4A8] hover:bg-[#3A211C]"
-                  }`}
-                >
-                  Tolak (R)
-                </button>
-              </div>
-
-              {/* Manual Group Override */}
-              <select
-                value={focusedDetail.decision.overriddenCategory ?? ""}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (!val) applyQuickDecision(focusedDetail.id, { clearOverride: true });
-                  else
-                    applyQuickDecision(focusedDetail.id, {
-                      overriddenCategory: val as Exclude<GroupKey, "all">,
-                    });
+              <PhotoInspectorPanel
+                detail={focusedDetail}
+                saving={saving}
+                onDecide={(patch) => {
+                  if (focusedItem) void applyDecision(focusedItem, patch, false);
                 }}
-                aria-label="Manual Override Grup"
-                className="w-full rounded border border-darkroom-700 bg-darkroom-900 px-2.5 py-2 text-xs text-[#C8C3BA]"
-              >
-                <option value="">
-                  Override Grup:{" "}
-                  {focusedDetail.primaryCategory
-                    ? GROUP_LABELS[focusedDetail.primaryCategory]
-                    : "-"}{" "}
-                  (AI)
-                </option>
-                {MOVABLE_GROUPS.map((g) => (
-                  <option key={g} value={g}>
-                    Pindah ke: {GROUP_LABELS[g]}
-                  </option>
-                ))}
-              </select>
-
-              {/* Histogram */}
-              <HistogramChart
-                bins={focusedDetail.histogram}
-                clippedHighlightsPct={focusedDetail.features.pct_clipped_highlights}
-                darkPixelsPct={focusedDetail.features.pct_dark_pixels}
+                onOpenSurvey={(cid) => setSurveyClusterId(cid)}
               />
-
-              {/* AI Probabilities */}
-              <div className="space-y-2">
-                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8E8880]">
-                  PROBABILITAS DETEKSI AI
-                </p>
-                {DEFECT_CATEGORIES.map((cat) => {
-                  const prob = focusedDetail.probabilities[cat] ?? 0;
-                  const active = Boolean(focusedDetail.flags[cat]);
-                  return (
-                    <div key={cat} className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className={active ? "font-semibold text-vermilion-500" : "text-[#9A958C]"}>
-                          {GROUP_LABELS[cat]} {active ? "(Aktif)" : ""}
-                        </span>
-                        <span className="font-mono tabular-nums text-[#C8C3BA]">
-                          {(prob * 100).toFixed(0)}%
-                        </span>
-                      </div>
-                      <div className="h-1 w-full bg-darkroom-700">
-                        <div
-                          className={`h-full ${active ? "bg-vermilion-500" : "bg-[#6E6960]"}`}
-                          style={{ width: `${Math.min(100, Math.round(prob * 100))}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Diagnostic Notes */}
-              <div className="space-y-2">
-                {Object.entries(focusedDetail.reasons).map(([key, text]) => (
-                  <div
-                    key={key}
-                    className="rounded border border-[#4A251B] bg-darkroom-900 p-3 text-[11px] leading-relaxed text-[#C8C3BA]"
-                  >
-                    <p
-                      className={`mb-1 font-mono text-[10px] font-semibold uppercase ${
-                        CATEGORY_TEXT_COLORS[key] ?? "text-[#F4F1EA]"
-                      }`}
-                    >
-                      CATATAN DIAGNOSTIK · {GROUP_LABELS[key as GroupKey] ?? key}
-                    </p>
-                    <p>{text}</p>
-                  </div>
-                ))}
-              </div>
-            </>
+            </div>
+          ) : (
+            <div className="flex h-full items-center justify-center text-center font-mono text-[11px] text-darkroom-muted">
+              Pilih foto di Contact Sheet untuk melihat histogram, deteksi wajah, dan diagnostik AI.
+            </div>
           )}
         </aside>
       </div>
 
-      {/* Bottom Keyboard Shortcut & Non-Destructive Footer Strip */}
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-darkroom-700 bg-darkroom-950 px-5 py-2 font-mono text-[10px] text-[#8E8880]">
-        <span>
-          [K] SIMPAN · [R] TOLAK · [U] RESET · [←/→] NAVIGASI · [SPACE] ZOOM 1:1 · [C] BANDINGKAN A/B
-        </span>
-        <span>
-          FILE ASLI AMAN (NON-DESTRUKTIF) ·{" "}
-          {engineMode === "browser" ? "INDEXEDDB LOKAL" : "FASTAPI SQLITE"}
-        </span>
+      {/* Bottom Keyboard Velocity Status Bar */}
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-darkroom-border bg-darkroom-surface px-4 py-1.5 font-mono text-[10px] text-darkroom-muted">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+          <span>[K/P] Simpan</span>
+          <span>[R/X] Tolak</span>
+          <span>[1–5] Bintang</span>
+          <span>[6–9] Warna</span>
+          <span>[N] Survey Burst</span>
+          <span>[F] Zoom Wajah</span>
+          <span>[C] A/B</span>
+          <span>[Space] Loupe 1:1</span>
+          <span>[Ctrl+Z] Undo</span>
+        </div>
+        <button
+          type="button"
+          onClick={onGoToExport}
+          className="inline-flex items-center gap-1 text-vermilion-500 hover:underline"
+        >
+          Lanjut ke Ekspor Lightroom (.xmp) <ArrowRight className="h-3 w-3" />
+        </button>
       </footer>
 
-      {/* 1:1 Loupe Modal */}
-      <PhotoDetailModal
-        engineMode={engineMode}
-        photoId={loupePhotoId}
-        hasPrev={loupeIndex > 0}
-        hasNext={loupeIndex >= 0 && loupeIndex < items.length - 1}
-        onClose={() => setLoupePhotoId(null)}
-        onPrev={() => loupeIndex > 0 && setLoupePhotoId(items[loupeIndex - 1].id)}
-        onNext={() =>
-          loupeIndex >= 0 &&
-          loupeIndex < items.length - 1 &&
-          setLoupePhotoId(items[loupeIndex + 1].id)
-        }
-        onDecisionChanged={() => {
-          fetchAll();
-        }}
-      />
+      {/* Modals */}
+      {loupePhotoId && (
+        <PhotoDetailModal
+          engineMode={engineMode}
+          photoId={loupePhotoId}
+          filmstripItems={items}
+          onClose={() => setLoupePhotoId(null)}
+          onSelectPhoto={(id) => {
+            setLoupePhotoId(id);
+            const idx = items.findIndex((i) => i.id === id);
+            if (idx >= 0) setFocusedIndex(idx);
+          }}
+          hasPrev={loupeIndex > 0}
+          hasNext={loupeIndex >= 0 && loupeIndex < items.length - 1}
+          onPrev={() => {
+            if (loupeIndex > 0) {
+              const prevId = items[loupeIndex - 1].id;
+              setLoupePhotoId(prevId);
+              setFocusedIndex(loupeIndex - 1);
+            }
+          }}
+          onNext={() => {
+            if (loupeIndex >= 0 && loupeIndex < items.length - 1) {
+              const nextId = items[loupeIndex + 1].id;
+              setLoupePhotoId(nextId);
+              setFocusedIndex(loupeIndex + 1);
+            }
+          }}
+          onDecisionChanged={(updated) => {
+            setFocusedDetail((cur) => (cur?.id === updated.id ? updated : cur));
+            // Advance Loupe cleanly if current item leaves filter (Fixes Audit Bug #8)
+            if (decisionFilter !== "all" && updated.decision.status !== decisionFilter) {
+              const nextItem = items[loupeIndex + 1] ?? items[loupeIndex - 1] ?? null;
+              setLoupePhotoId(nextItem ? nextItem.id : null);
+            }
+            void fetchAll();
+          }}
+          onOpenSurvey={(cid) => {
+            setLoupePhotoId(null);
+            setSurveyClusterId(cid);
+          }}
+        />
+      )}
 
-      {/* A/B Focus Compare Modal */}
-      <CompareModal
-        engineMode={engineMode}
-        photoIds={comparePair}
-        onClose={() => setComparePair(null)}
-        onDecisionChanged={() => {
-          fetchAll();
-        }}
-      />
+      {comparePair && (
+        <CompareModal
+          engineMode={engineMode}
+          photoIds={comparePair}
+          onClose={() => setComparePair(null)}
+          onDecisionChanged={() => void fetchAll()}
+        />
+      )}
+
+      {surveyClusterId && (
+        <SurveyModal
+          engineMode={engineMode}
+          sessionId={session.id}
+          clusterId={surveyClusterId}
+          onClose={() => setSurveyClusterId(null)}
+          onChanged={() => void fetchAll()}
+        />
+      )}
     </div>
   );
 }

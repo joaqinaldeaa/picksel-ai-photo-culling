@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowRight, CheckCircle2, Loader2, AlertCircle } from "lucide-react";
-import { getProgress } from "@/lib/engine/unifiedClient";
+import { ArrowRight, CheckCircle2, Loader2, RefreshCw } from "lucide-react";
 import {
   CATEGORY_TEXT_COLORS,
   GROUP_LABELS,
@@ -10,134 +9,158 @@ import {
   type GroupKey,
   type ProgressResponse,
 } from "@/lib/types";
+import { getProgress } from "@/lib/engine/unifiedClient";
 
 interface AnalysisProgressProps {
   engineMode: EngineMode;
   sessionId: string;
   onComplete: () => void;
+  onOpenReviewNow: () => void;
 }
 
-export function AnalysisProgress({ engineMode, sessionId, onComplete }: AnalysisProgressProps) {
+export function AnalysisProgress({
+  engineMode,
+  sessionId,
+  onComplete,
+  onOpenReviewNow,
+}: AnalysisProgressProps) {
   const [progress, setProgress] = useState<ProgressResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let consecutiveErrors = 0;
 
-    async function poll() {
+    setProgress(null);
+    setError(null);
+
+    const poll = async () => {
       try {
-        const data = await getProgress(engineMode, sessionId);
+        const res = await getProgress(engineMode, sessionId);
         if (!active) return;
-        setProgress(data);
-        if (data.status === "running" || data.status === "idle") {
-          timer = setTimeout(poll, 350);
+        consecutiveErrors = 0;
+        setError(null);
+        setProgress(res);
+        if (res.status === "completed") {
+          timer = setTimeout(() => {
+            if (active) onComplete();
+          }, 550);
+          return;
         }
+        if (res.status === "failed") {
+          setError(res.errorMessage || "Analisis sesi gagal.");
+          return;
+        }
+        timer = setTimeout(poll, 450);
       } catch (err) {
         if (!active) return;
-        setError(err instanceof Error ? err.message : "Gagal memeriksa progres analisis.");
+        consecutiveErrors++;
+        if (consecutiveErrors <= 3) {
+          timer = setTimeout(poll, 1000 * consecutiveErrors);
+        } else {
+          setError(err instanceof Error ? err.message : "Gagal membaca progres analisis.");
+        }
       }
-    }
+    };
 
-    poll();
+    void poll();
     return () => {
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [engineMode, sessionId]);
+  }, [engineMode, sessionId, onComplete, retryNonce]);
 
-  const isDone = progress?.status === "completed";
-  const isFailed = progress?.status === "failed";
+  const pct = progress?.percent ?? 0;
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-8 space-y-6">
-      <div className="rounded-md border border-darkroom-700 bg-darkroom-850 p-6 space-y-4">
+    <div className="mx-auto max-w-5xl px-6 py-10 text-darkroom-ink">
+      <div className="rounded-[3px] border border-darkroom-border bg-darkroom-surface p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            {isDone ? (
-              <CheckCircle2 className="h-6 w-6 text-sage-400" />
-            ) : isFailed ? (
-              <AlertCircle className="h-6 w-6 text-vermilion-500" />
+          <div className="flex items-center gap-3">
+            {progress?.status === "completed" ? (
+              <CheckCircle2 className="h-5 w-5 text-sage-400" />
             ) : (
-              <Loader2 className="h-6 w-6 animate-spin text-vermilion-500" />
+              <Loader2 className="h-5 w-5 animate-spin text-vermilion-500" />
             )}
             <div>
-              <h1 className="font-serif text-xl text-[#F4F1EA]">
-                {isDone
-                  ? "Analisis selesai — siap ditinjau"
-                  : isFailed
-                    ? "Analisis mengalami kendala"
-                    : "Menganalisis ketajaman, eksposur, & komposisi..."}
-              </h1>
-              <p className="mt-0.5 font-mono text-xs text-[#8E8880] tabular-nums">
+              <h2 className="text-base font-medium">
+                {progress?.status === "completed"
+                  ? "Analisis AI & Pengelompokan Burst Selesai"
+                  : "Menganalisis Ketajaman 1:1, Wajah/Kedip, & Grup Burst..."}
+              </h2>
+              <p className="mt-0.5 font-mono text-[11px] text-darkroom-muted">
                 {progress
-                  ? `${progress.processed} / ${progress.total} FOTO (${progress.percent.toFixed(1)}%) · MODEL: ${progress.modelVersion}`
-                  : "Memulai mesin analisis lokal..."}
+                  ? `${progress.processed} / ${progress.total} foto (${pct.toFixed(1)}%) · Model: ${progress.modelVersion}`
+                  : "Menyiapkan mesin lokal..."}
               </p>
             </div>
           </div>
 
           <button
             type="button"
-            onClick={onComplete}
-            className="inline-flex items-center gap-2 rounded-md bg-vermilion-600 px-4 py-2 text-xs font-semibold text-[#F4F1EA] transition hover:bg-vermilion-500"
+            onClick={onOpenReviewNow}
+            className="inline-flex items-center gap-1.5 rounded-[3px] border border-darkroom-border bg-darkroom-elevated px-3.5 py-2 text-xs font-medium text-darkroom-ink hover:border-vermilion-500"
           >
-            {isDone ? "Buka Contact Sheet" : "Tinjau Sementara"}
-            <ArrowRight className="h-4 w-4" />
+            Buka Contact Sheet <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-darkroom-700">
+        {/* Progress Bar */}
+        <div className="mt-5 h-2 w-full overflow-hidden rounded-full bg-darkroom-elevated">
           <div
-            className={`h-full transition-all duration-200 ${
-              isDone ? "bg-sage-600" : isFailed ? "bg-vermilion-600" : "bg-vermilion-500"
-            }`}
-            style={{ width: `${progress?.percent ?? 4}%` }}
+            className="h-full bg-vermilion-500 transition-all duration-300"
+            style={{ width: `${Math.min(100, pct)}%` }}
           />
         </div>
 
-        {(error || progress?.errorMessage) && (
-          <p className="text-xs text-vermilion-500">{error || progress?.errorMessage}</p>
+        {error && (
+          <div className="mt-4 flex items-center justify-between gap-3 rounded-[3px] border border-vermilion-500/60 bg-vermilion-500/10 px-3.5 py-2.5 text-xs text-vermilion-500">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => setRetryNonce((n) => n + 1)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-[2px] border border-vermilion-500 px-2 py-1 font-mono text-[10px] hover:bg-vermilion-500 hover:text-white"
+            >
+              <RefreshCw className="h-3 w-3" /> Coba Lagi
+            </button>
+          </div>
         )}
-      </div>
 
-      {/* Live Streaming Contact Sheet Preview */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between font-mono text-[11px] text-[#8E8880]">
-          <span>PRATINJAU HASIL TERBARU ({progress?.recentThumbs.length ?? 0})</span>
-          <span>THUMBNAIL MUNCUL BERTAHAP</span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-          {(progress?.recentThumbs ?? []).map((item) => {
-            const cat = item.primaryCategory as GroupKey;
-            const txtColor = CATEGORY_TEXT_COLORS[cat] ?? "text-[#8E8880]";
-            return (
-              <div
-                key={item.id}
-                className="overflow-hidden rounded border border-darkroom-700 bg-darkroom-800"
-              >
-                <div className="aspect-[4/3] w-full bg-darkroom-900">
-                  {item.thumbUrl && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={item.thumbUrl}
-                      alt={item.filename}
-                      loading="lazy"
-                      className="h-full w-full object-cover"
-                    />
-                  )}
+        {/* Live Analyzed Thumbnails Feed */}
+        {progress && progress.recentThumbs.length > 0 && (
+          <div className="mt-6">
+            <div className="mb-2.5 font-mono text-[10px] uppercase tracking-wider text-darkroom-muted">
+              Stream Thumbnail Terbaru ({progress.recentThumbs.length})
+            </div>
+            <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-6">
+              {progress.recentThumbs.map((t) => (
+                <div
+                  key={t.id}
+                  className="overflow-hidden rounded-[2px] border border-darkroom-border bg-darkroom-canvas"
+                >
+                  <div className="aspect-[4/3] w-full bg-darkroom-elevated">
+                    {t.thumbUrl && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={t.thumbUrl} alt={t.filename} className="h-full w-full object-cover" />
+                    )}
+                  </div>
+                  <div className="px-2 py-1">
+                    <p className="truncate font-mono text-[9px] text-darkroom-ink">{t.filename}</p>
+                    <p
+                      className={`truncate font-mono text-[9px] ${
+                        CATEGORY_TEXT_COLORS[t.primaryCategory] ?? "text-darkroom-muted"
+                      }`}
+                    >
+                      {GROUP_LABELS[t.primaryCategory as GroupKey] ?? t.primaryCategory}
+                    </p>
+                  </div>
                 </div>
-                <div className="space-y-0.5 px-2.5 py-2 font-mono">
-                  <p className="truncate text-[11px] text-[#F4F1EA]">{item.filename}</p>
-                  <p className={`text-[10px] uppercase ${txtColor}`}>
-                    {GROUP_LABELS[cat] ?? cat}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

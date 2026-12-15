@@ -3,9 +3,11 @@ import {
   DEFAULT_THRESHOLDS,
   type CompositionMode,
   type DefectCategory,
+  type FaceBox,
   type GroupKey,
   type ThresholdSettings,
 } from "../types";
+import trainedModelJson from "./trainedModelWeights.json";
 
 function sigmoid(x: number): number {
   const clamped = Math.max(-30, Math.min(30, x));
@@ -16,41 +18,103 @@ function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
 }
 
+interface LinearClassifierSpec {
+  type: "logistic" | "constant";
+  medians?: number[];
+  mean?: number[];
+  scale?: number[];
+  coef?: number[];
+  intercept?: number;
+  constant?: number;
+}
+
+interface TrainedModelWeights {
+  model_name: string;
+  model_version: string;
+  feature_names: string[];
+  label_columns: string[];
+  metadata?: Record<string, unknown>;
+  classifiers: Record<string, LinearClassifierSpec>;
+}
+
+const TRAINED_WEIGHTS = trainedModelJson as unknown as TrainedModelWeights;
+
+export function hasTrainedBrowserModel(): boolean {
+  return (
+    Boolean(TRAINED_WEIGHTS) &&
+    Array.isArray(TRAINED_WEIGHTS.feature_names) &&
+    TRAINED_WEIGHTS.feature_names.length > 0 &&
+    Object.keys(TRAINED_WEIGHTS.classifiers || {}).length >= 5
+  );
+}
+
+export function getActiveBrowserModelVersion(): string {
+  if (hasTrainedBrowserModel()) {
+    return `${TRAINED_WEIGHTS.model_name}_local`;
+  }
+  return "browser_cv_v2_local";
+}
+
+function predictTrainedLinearProb(
+  label: DefectCategory,
+  features: Record<string, number>
+): number | null {
+  if (!hasTrainedBrowserModel()) return null;
+  const spec = TRAINED_WEIGHTS.classifiers[label];
+  if (!spec) return null;
+  if (spec.type === "constant") return spec.constant === 1 ? 1 : 0;
+  if (!spec.mean || !spec.scale || !spec.coef || typeof spec.intercept !== "number") return null;
+
+  let z = spec.intercept;
+  const names = TRAINED_WEIGHTS.feature_names;
+  for (let i = 0; i < names.length; i++) {
+    const raw = features[names[i]];
+    const val = Number.isFinite(raw) ? raw : (spec.medians?.[i] ?? 0);
+    const denom = Math.abs(spec.scale[i]) > 1e-12 ? spec.scale[i] : 1;
+    const norm = (val - spec.mean[i]) / denom;
+    z += norm * spec.coef[i];
+  }
+  return clamp01(sigmoid(z));
+}
+
 export interface EvaluatedResult {
   probabilities: Record<DefectCategory, number>;
   flags: Record<DefectCategory, boolean>;
   primaryCategory: Exclude<GroupKey, "all">;
   reasons: Record<string, string>;
+  modelVersion: string;
 }
 
 /**
- * Pure TypeScript mirror of ml/baseline.py + ml/features.py explanations.
- * Runs in < 0.05ms per photo so slider/composition changes re-analyze 500+
- * photos instantaneously without re-decoding images.
+ * Evaluates 24 CV features using the KonIQ-10k trained Logistic Regression weights
+ * (blended cleanly with interpretable physical CV geometry for composition modes)
+ * in < 0.05ms per photo so slider/preset changes update 1,000+ photos instantaneously.
  */
 export function evaluateFeatures(
   features: Record<string, number>,
   thresholds: ThresholdSettings = DEFAULT_THRESHOLDS,
-  compositionMode: CompositionMode = "center"
+  compositionMode: CompositionMode = "center",
+  faces: FaceBox[] = []
 ): EvaluatedResult {
   const lapSub = features.laplacian_var_subject ?? 0;
   const tenSub = features.tenengrad_subject ?? 0;
   const hfRatio = features.high_freq_ratio ?? 0.2;
 
+  // Interpretable physical probabilities
   const pLap = sigmoid((110 - lapSub) / 35);
   const pTen = sigmoid((650 - tenSub) / 250);
   const pHf = sigmoid((0.18 - hfRatio) / 0.05);
-  const pBlur = clamp01(0.5 * pLap + 0.35 * pTen + 0.15 * pHf);
+  const ruleBlur = clamp01(0.5 * pLap + 0.35 * pTen + 0.15 * pHf);
 
-  let pOff = 0;
+  let ruleOff = 0;
   if (compositionMode === "free") {
-    pOff = 0;
+    ruleOff = 0;
   } else if (compositionMode === "thirds") {
     const offsetThirds = features.subject_offset_thirds ?? 0;
-    pOff = sigmoid((offsetThirds - 0.18) / 0.045);
+    ruleOff = sigmoid((offsetThirds - 0.18) / 0.045);
   } else {
     const offsetCenter = features.subject_offset_center ?? 0;
-    pOff = sigmoid((offsetCenter - 0.24) / 0.055);
+    ruleOff = sigmoid((offsetCenter - 0.24) / 0.055);
   }
 
   const noise = features.noise_estimate ?? 0;
@@ -59,7 +123,7 @@ export function evaluateFeatures(
   const pNoise = sigmoid((noise - 8.5) / 2.5);
   const pBlock = sigmoid((block - 1.28) / 0.12);
   const pLowRes = sigmoid((420 - minDim) / 80);
-  const pPoor = clamp01(Math.max(pNoise, pBlock, 0.85 * pLowRes));
+  const rulePoor = clamp01(Math.max(pNoise, pBlock, 0.85 * pLowRes));
 
   const clipped = features.pct_clipped_highlights ?? 0;
   const meanLuma = features.mean_luminance ?? 128;
@@ -67,14 +131,36 @@ export function evaluateFeatures(
   const pClip = sigmoid((clipped - 0.06) / 0.025);
   const pBright = sigmoid((meanLuma - 185) / 18);
   const pP95 = sigmoid((p95 - 246) / 5);
-  const pOver = clamp01(0.55 * pClip + 0.35 * pBright + 0.1 * pP95);
+  const ruleOver = clamp01(0.55 * pClip + 0.35 * pBright + 0.1 * pP95);
 
   const dark = features.pct_dark_pixels ?? 0;
   const p50 = features.p50_luminance ?? 128;
   const pDark = sigmoid((dark - 0.42) / 0.1);
   const pLowLuma = sigmoid((72 - meanLuma) / 16);
   const pP50 = sigmoid((60 - p50) / 15);
-  const pUnder = clamp01(0.5 * pDark + 0.35 * pLowLuma + 0.15 * pP50);
+  const ruleUnder = clamp01(0.5 * pDark + 0.35 * pLowLuma + 0.15 * pP50);
+
+  // If KonIQ-10k trained weights are bundled, combine learned decision boundary (65%)
+  // with physical exposure/sharpness calibration (35%) for robust generalization.
+  const blend = (label: DefectCategory, ruleVal: number): number => {
+    const mlProb = predictTrainedLinearProb(label, features);
+    if (mlProb === null) return ruleVal;
+    return clamp01(0.65 * mlProb + 0.35 * ruleVal);
+  };
+
+  const pBlur = blend("blur", ruleBlur);
+  const pPoor = blend("poor_quality", rulePoor);
+  const pOver = blend("overexposed", ruleOver);
+  const pUnder = blend("underexposed", ruleUnder);
+  let pOff = 0;
+  if (compositionMode === "free") {
+    pOff = 0;
+  } else if (compositionMode === "thirds") {
+    const mlOff = predictTrainedLinearProb("off_center", features);
+    pOff = mlOff !== null ? clamp01(0.35 * mlOff + 0.65 * ruleOff) : ruleOff;
+  } else {
+    pOff = blend("off_center", ruleOff);
+  }
 
   const probabilities: Record<DefectCategory, number> = {
     blur: Number(pBlur.toFixed(4)),
@@ -99,20 +185,35 @@ export function evaluateFeatures(
       ? "bagus"
       : active.reduce((best, cur) => (probabilities[cur] > probabilities[best] ? cur : best), active[0]);
 
-  const reasons = buildIndonesianReasons(features, probabilities, flags, compositionMode);
-  return { probabilities, flags, primaryCategory, reasons };
+  const reasons = buildIndonesianReasons(features, probabilities, flags, compositionMode, faces);
+  return {
+    probabilities,
+    flags,
+    primaryCategory,
+    reasons,
+    modelVersion: getActiveBrowserModelVersion(),
+  };
 }
 
 export function buildIndonesianReasons(
   features: Record<string, number>,
   probabilities: Record<DefectCategory, number>,
   flags: Record<DefectCategory, boolean>,
-  compositionMode: CompositionMode
+  compositionMode: CompositionMode,
+  faces: FaceBox[] = []
 ): Record<string, string> {
   const reasons: Record<string, string> = {};
 
+  if (faces.some((f) => f.eyesClosed)) {
+    const maxBlink = Math.max(...faces.map((f) => f.blinkScore));
+    reasons.eyes_closed = `Terdeteksi mata tertutup / berkedip pada subjek wajah (skor kedip ${(
+      maxBlink * 100
+    ).toFixed(0)}% via MediaPipe Face Landmarker).`;
+  }
+
   if (flags.blur) {
-    reasons.blur = `Ketajaman area subjek rendah (Laplacian ${(features.laplacian_var_subject ?? 0).toFixed(
+    const targetArea = (features.has_detected_face ?? 0) >= 0.5 ? "area wajah/mata (1:1)" : "area subjek";
+    reasons.blur = `Ketajaman ${targetArea} rendah (Laplacian ${(features.laplacian_var_subject ?? 0).toFixed(
       1
     )}, Tenengrad ${(features.tenengrad_subject ?? 0).toFixed(0)}; skor ${(probabilities.blur * 100).toFixed(0)}%).`;
   }
@@ -129,7 +230,7 @@ export function buildIndonesianReasons(
   }
 
   if (flags.poor_quality) {
-    reasons.poor_quality = `Noise sensor atau kompresi berat terdeteksi (noise ${(
+    reasons.poor_quality = `Noise sensor atau kompresi terdeteksi pada crop 1:1 (noise ${(
       features.noise_estimate ?? 0
     ).toFixed(1)}, blok JPEG ${(features.jpeg_blockiness ?? 1).toFixed(2)}, resolusi ${(
       features.resolution_mp ?? 0
@@ -153,7 +254,9 @@ export function buildIndonesianReasons(
   }
 
   if (Object.keys(reasons).length === 0) {
-    reasons.bagus = `Ketajaman terjaga (Laplacian subjek ${(
+    const faceNote =
+      faces.length > 0 ? `${faces.length} wajah terdeteksi (mata terbuka), ` : "";
+    reasons.bagus = `${faceNote}ketajaman terjaga (Laplacian subjek ${(
       features.laplacian_var_subject ?? 0
     ).toFixed(1)}) dan eksposur seimbang (luminansi ${(features.mean_luminance ?? 0).toFixed(1)}/255).`;
   }

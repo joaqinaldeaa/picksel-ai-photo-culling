@@ -165,9 +165,18 @@ def test_end_to_end_train_evaluate_and_ethics_pipeline(tmp_path: Path) -> None:
     )
     assert (models_dir / "best_model.joblib").is_file()
     assert (models_dir / "baseline_rule.joblib").is_file()
+    assert (models_dir / "logistic_regression.joblib").is_file()
     assert (models_dir / "random_forest.joblib").is_file()
+    assert (models_dir / "hist_gradient_boosting.joblib").is_file()
     assert (models_dir / "svm_rbf.joblib").is_file()
-    assert train_summary["selected_best_model"] in ("baseline_rule", "random_forest", "svm_rbf")
+    assert (models_dir / "browser_model_weights.json").is_file()
+    assert train_summary["selected_best_model"] in (
+        "baseline_rule",
+        "logistic_regression",
+        "random_forest",
+        "hist_gradient_boosting",
+        "svm_rbf",
+    )
 
     eval_summary = evaluate_models(
         splits_dir=splits_dir,
