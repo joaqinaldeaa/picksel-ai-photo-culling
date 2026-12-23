@@ -1,0 +1,62 @@
+{
+  "model_name": "ensemble",
+  "model_version": "ensemble_v1",
+  "test_set_size": 366,
+  "feature_count": 24,
+  "label_columns": [
+    "blur",
+    "off_center",
+    "poor_quality",
+    "overexposed",
+    "underexposed"
+  ],
+  "thresholds": [
+    0.5200000000000002,
+    0.5000000000000002,
+    0.5000000000000002,
+    0.5200000000000002,
+    0.5700000000000003
+  ],
+  "test_metrics": {
+    "overall_accuracy": 0.9667,
+    "exact_match_accuracy": 0.8497,
+    "macro_f1": 0.9277,
+    "per_class": {
+      "blur": {
+        "precision": 0.914,
+        "recall": 0.9884,
+        "f1": 0.9497,
+        "accuracy": 0.9754,
+        "support": 86
+      },
+      "off_center": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "accuracy": 1.0,
+        "support": 7
+      },
+      "poor_quality": {
+        "precision": 0.7097,
+        "recall": 0.7674,
+        "f1": 0.7374,
+        "accuracy": 0.8716,
+        "support": 86
+      },
+      "overexposed": {
+        "precision": 0.9783,
+        "recall": 0.9375,
+        "f1": 0.9574,
+        "accuracy": 0.9891,
+        "support": 48
+      },
+      "underexposed": {
+        "precision": 1.0,
+        "recall": 0.9884,
+        "f1": 0.9942,
+        "accuracy": 0.9973,
+        "support": 86
+      }
+    }
+  }
+}
