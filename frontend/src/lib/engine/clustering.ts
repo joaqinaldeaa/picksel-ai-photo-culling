@@ -36,7 +36,7 @@ export function dhashHammingDistance(a?: string | null, b?: string | null): numb
 }
 
 /**
- * Compute an Aftershoot-style composite photo quality score (0..100) for ranking
+ * Compute a composite photo quality score (0..100) for ranking
  * frames inside a duplicate/burst stack.
  *
  * Prioritizes: Eyes Open > Subject/Eye Sharpness > Absence of Technical Defects > Smile/Expression.
@@ -54,7 +54,7 @@ export function computeCompositeQualityScore(photo: ClusterablePhoto): number {
   const defectPenalty =
     pBlur * 42 + pPoor * 20 + Math.max(pOver, pUnder) * 16 + pOff * 6;
 
-  // Heavy penalty for closed eyes (blinks) — mirrors Aftershoot Wedding/Portrait culling
+  // Heavy penalty for closed eyes (blinks) — critical for wedding/portrait culling
   const blinkPenalty = photo.eyesClosed ? 26 : 0;
 
   // Modest reward for open-eyed smile expression when faces are present

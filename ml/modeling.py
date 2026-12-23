@@ -113,3 +113,30 @@ def make_fallback_baseline_bundle() -> dict[str, Any]:
         "seed": config.RANDOM_SEED,
         "model": RuleBasedDetector(feature_names=FEATURE_NAMES),
     }
+
+
+class EnsembleMultiLabel(BaseEstimator, ClassifierMixin):
+    """Soft-voting ensemble of multiple SafeMultiLabelClassifier instances.
+
+    Averages per-label probabilities across all member models. Each member
+    must already be fitted. Weights are uniform (simple mean).
+    """
+
+    def __init__(self, models: list[SafeMultiLabelClassifier]) -> None:
+        self.models = models
+
+    def fit(self, X: np.ndarray, y: np.ndarray) -> "EnsembleMultiLabel":
+        for m in self.models:
+            m.fit(X, y)
+        return self
+
+    def predict_proba_matrix(self, X: np.ndarray, composition_mode: str = "center") -> np.ndarray:
+        """Return mean (N, 5) probability matrix across all member models."""
+        if not self.models:
+            n = np.asarray(X).shape[0] if np.asarray(X).ndim > 1 else 1
+            return np.zeros((n, len(config.LABEL_COLUMNS)), dtype=np.float64)
+        stacked = np.stack(
+            [m.predict_proba_matrix(X, composition_mode=composition_mode) for m in self.models],
+            axis=0,
+        )
+        return np.clip(stacked.mean(axis=0), 0.0, 1.0)

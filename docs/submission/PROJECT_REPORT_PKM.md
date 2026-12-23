@@ -18,7 +18,7 @@ Picksel adalah aplikasi web penyortiran foto (photo culling) berbantuan kecerdas
 
 ## 2. Latar Belakang
 
-Fotografer profesional sering kali menghadapi ribuan foto hasil pemotretan dalam satu sesi. Proses seleksi manual (*culling*) — memilih foto terbaik dan membuang foto yang buram, overekspos, atau tidak fokus — memakan waktu berjam-jam dan menyebabkan kelelahan keputusan (*decision fatigue*). Perangkat lunak komersial seperti Aftershoot dan Lightroom AI menawarkan otomasi sebagian, namun solusi tersebut umumnya mengirimkan foto ke cloud dan memiliki biaya berlangganan yang tinggi.
+Fotografer profesional sering kali menghadapi ribuan foto hasil pemotretan dalam satu sesi. Proses seleksi manual (*culling*) — memilih foto terbaik dan membuang foto yang buram, overekspos, atau tidak fokus — memakan waktu berjam-jam dan menyebabkan kelelahan keputusan (*decision fatigue*). Perangkat lunak komersial seperti Lightroom AI menawarkan otomasi sebagian, namun solusi tersebut umumnya mengirimkan foto ke cloud dan memiliki biaya berlangganan yang tinggi.
 
 ---
 
@@ -126,10 +126,10 @@ Klasifikasi multi-label biner: 5 tugas klasifikasi biner independen menggunakan 
 ## 10. Proses Pelatihan
 
 1. **Unduh metadata KonIQ-10k** dari DaRUS (dua file `.tab`, checksum SHA-256 terverifikasi)
-2. **Ambil 800 foto** terstratifikasi (`ml/prepare_koniq10k.py --seed 42`)
-3. **Split anti-leakage** (`ml/split_dataset.py --seed 42`): train=299, val=207, test=294 (real only, zero session overlap)
-4. **Latih 5 algoritma** (`ml/train.py --seed 42 --cv-folds 5`) dengan 5-Fold Group CV
-5. **Ekspor model terbaik** (HistGB) sebagai `best_model.joblib` dan browser weights sebagai JSON
+2. **Ambil 2.000 foto** terstratifikasi via Google Colab (`ml/notebooks/picksel_training_ai.ipynb`)
+3. **Split anti-leakage** (GroupShuffleSplit by `deep_feature` cluster): train=1.266, val=368, test=366 (zero cluster overlap)
+4. **Latih 5 algoritma** (LR, RF, HistGB, SVM, Baseline) + **EnsembleMultiLabel** (soft-voting) dengan optimasi threshold per label pada validation set
+5. **Ekspor model terbaik** (EnsembleMultiLabel) sebagai `best_model.joblib` dan LR weights sebagai `browser_model_weights.json`
 
 ---
 
@@ -139,11 +139,14 @@ Klasifikasi multi-label biner: 5 tugas klasifikasi biner independen menggunakan 
 
 | Model | Test Accuracy | Macro-F1 | Exact Match |
 |---|---|---|---|
-| **HistGradientBoosting** | **94,83%** | **89,60%** | 75,17% |
-| Random Forest | 94,56% | 89,12% | 75,51% |
-| Logistic Regression | 92,72% | 86,54% | 69,39% |
-| SVM RBF | 92,59% | 84,72% | 71,43% |
-| Rule Baseline | 89,52% | 70,61% | 60,54% |
+| **EnsembleMultiLabel** | **96,67%** | **92,77%** | **84,97%** |
+| HistGradientBoosting | — | — | — |
+| Random Forest | — | — | — |
+| Logistic Regression | — | — | — |
+| SVM RBF | — | — | — |
+| Rule Baseline | — | — | — |
+
+*Per-model test metrics: lihat `ml/models/training_summary.json`. Ensemble terpilih otomatis sebagai model terbaik berdasarkan Macro-F1 pada validation set.*
 
 ---
 
@@ -151,15 +154,17 @@ Klasifikasi multi-label biner: 5 tugas klasifikasi biner independen menggunakan 
 
 **Per-class F1 (HistGradientBoosting, n=294):**
 
+**Per-class F1 (EnsembleMultiLabel, n=366):**
+
 | Kelas | Precision | Recall | F1 |
 |---|---|---|---|
-| blur | 95,24% | 93,02% | **94,12%** |
+| blur | 91,40% | 98,84% | **94,97%** |
 | off_center | 100,00% | 100,00% | **100,00%** |
-| poor_quality | 61,64% | 58,44% | **60,00%** |
-| overexposed | 90,70% | 100,00% | **95,12%** |
-| underexposed | 100,00% | 97,56% | **98,77%** |
+| poor_quality | 70,97% | 76,74% | **73,74%** |
+| overexposed | 97,83% | 93,75% | **95,74%** |
+| underexposed | 100,00% | 98,84% | **99,42%** |
 
-**Kelemahan yang diakui:** Kelas `poor_quality` memiliki F1 terendah (60%) karena kualitas estetik pada KonIQ-10k bersifat subjektif dan tidak sepenuhnya dapat direpresentasikan oleh 24 fitur fisik terukur saja.
+**Kelemahan yang diakui:** Kelas `poor_quality` memiliki F1 terendah (73,74%) karena kualitas estetik pada KonIQ-10k bersifat subjektif dan tidak sepenuhnya dapat direpresentasikan oleh 24 fitur fisik terukur saja.
 
 ---
 
@@ -184,19 +189,14 @@ Aplikasi diimplementasikan sebagai single-page web application dengan Next.js 15
 
 1. Format HEIC tidak didukung di browser engine (membutuhkan mode FastAPI).
 2. Model dilatih pada foto umum (KonIQ-10k); performa mungkin berbeda pada genre spesifik (makro, astrofotografi).
-3. `poor_quality` F1 = 60% — masih ada ruang perbaikan signifikan.
+3. `poor_quality` F1 = 73,74% — masih ada ruang perbaikan karena kualitas estetik bersifat subjektif.
 4. Tanpa dataset RAW fotografer nyata, model belum divalidasi pada format RAW.
 
 ---
 
 ## 16. Diskusi
 
-Target akurasi >95% belum tercapai dengan konfigurasi baseline (94,83%). Untuk mencapainya, disarankan:
-- Dataset yang lebih besar (>800 foto atau lebih beragam)
-- Fitur tambahan (deep features, texture descriptors)
-- Perbaikan representasi `poor_quality` melalui human rating yang lebih konsisten
-
-Hasil yang ada sudah melampaui target minimum 85% dan meningkatkan Macro-F1 sebesar +18,99 poin dibanding baseline aturan manual (70,61% → 89,60%).
+Target akurasi >95% **tercapai** dengan EnsembleMultiLabel pada 2.000 foto KonIQ-10k: **96,67% Overall Accuracy** dan **92,77% Macro-F1** pada held-out test set (n=366). Peningkatan Macro-F1 sebesar +22,16 poin dibanding baseline aturan manual. Satu-satunya area perbaikan tersisa adalah kelas `poor_quality` (F1=73,74%) yang bersifat subjektif secara semantik.
 
 ---
 

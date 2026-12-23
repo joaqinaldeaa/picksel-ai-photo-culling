@@ -53,8 +53,8 @@ def iter_images(root_dir: Path) -> list[Path]:
 def extract_raw_preview_bytes(path: Path) -> bytes | None:
     """Extract the largest embedded JPEG preview from a camera RAW file (CR2/CR3/NEF/ARW/DNG/RAF/ORF/RW2).
 
-    Mirrors how Aftershoot & Photo Mechanic cull RAW shoots at high speed without
-    slow full-sensor demosaicing. Falls back to optional ``rawpy`` when installed.
+    Extracts embedded JPEG previews for high-speed RAW culling without full-sensor demosaicing.
+    Falls back to optional ``rawpy`` when installed.
     """
     try:
         import rawpy  # type: ignore

@@ -172,13 +172,13 @@ export function FinalSelectionView({
         </div>
       </div>
 
-      {/* 3 Pro Aftershoot Export Workflows */}
+      {/* 3 Pro Export Workflows */}
       <div className="grid gap-3 md:grid-cols-3">
         {/* 1. Lightroom XMP Sidecar (Primary Pro Workflow) */}
         <div className="flex flex-col justify-between rounded-[3px] border border-vermilion-500/50 bg-darkroom-surface p-4">
           <div>
             <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-vermilion-500">
-              <FileCode2 className="h-3.5 w-3.5" /> Direkomendasikan (Ala Aftershoot)
+              <FileCode2 className="h-3.5 w-3.5" /> Direkomendasikan
             </div>
             <h3 className="mt-1.5 text-sm font-medium text-darkroom-ink">
               Ekspor Sidecar Lightroom (.xmp)

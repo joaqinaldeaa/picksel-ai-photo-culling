@@ -637,7 +637,7 @@ export async function startAnalysis(mode: EngineMode, sessionId: string): Promis
         await new Promise((r) => setTimeout(r, 0));
       }
 
-      // Run Aftershoot-style Duplicate / Burst Clustering + AI Auto-Pick
+      // Run Duplicate / Burst Clustering + AI Auto-Pick
       await runBrowserDuplicateClustering(sessionId, session.settings, true);
 
       const latest = await idbGetSession(sessionId);

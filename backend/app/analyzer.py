@@ -1,4 +1,4 @@
-"""Multiprocessing photo analysis & Aftershoot-style burst clustering service for Picksel.
+"""Multiprocessing photo analysis & burst clustering service for Picksel.
 
 Fixes & upgrades:
   - Eliminates 3x full-res RAM copy in ``analyze_photo_worker`` (resizes in-place after NumPy view).

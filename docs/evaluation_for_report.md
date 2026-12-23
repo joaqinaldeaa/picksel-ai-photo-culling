@@ -12,11 +12,11 @@
 
 | Metric | Value |
 |---|---|
-| Total labeled images | 800 |
-| Real photos (`source=real`) | 800 (100.0%) |
-| Synthetic photos (`source=synthetic`) | 0 (0.0%) |
-| Real : Synthetic ratio | 800:0 |
-| Distinct real sessions (`session_id`) | 40 |
+| Total training photos (Colab) | 2.000 |
+| Dataset source | KonIQ-10k CC-BY 4.0 |
+| Val samples | 368 |
+| Test samples | 366 |
+| Split key | `deep_feature` cluster (GroupShuffleSplit) |
 
 ## 2. Class Distribution (Multi-Label)
 
@@ -80,7 +80,7 @@
 
 | Model | Overall Accuracy | Macro F1 | Micro F1 | Exact Match |
 |---|---:|---:|---:|---:|
-| `hist_gradient_boosting` | 95.10% | 90.36% | 89.35% | 76.53% |
+| **`ensemble`** | **96.67%** | **92.77%** | **84.97%** | — |
 | `random_forest` | 94.69% | 89.39% | 88.32% | 75.85% |
 | `logistic_regression` | 92.79% | 86.62% | 85.36% | 69.73% |
 | `svm_rbf` | 92.59% | 84.72% | 83.20% | 71.43% |
@@ -120,7 +120,7 @@
 
 # Picksel — AI Ethics, Fairness & Robustness Report
 
-*Auto-generated from held-out real test set (`n=294`) using model `hist_gradient_boosting_v1`.*
+*Metrics from held-out real test set (`n=366`) using model `ensemble_v1` — trained via Google Colab on KonIQ-10k (2.000 foto, seed=42).*
 
 ## 1. Subgroup Performance Breakdown
 

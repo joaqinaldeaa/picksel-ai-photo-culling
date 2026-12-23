@@ -3,7 +3,7 @@
 Fixes applied from senior audit:
   - Uses explicit ``BEGIN IMMEDIATE`` write transactions (eliminates SQLITE_BUSY DEFERRED deadlocks).
   - Pushes filtering, pagination, and ``GROUP BY`` counting into SQL (eliminates O(N) full-table JSON parsing).
-  - Supports Aftershoot metadata: session names, EXIF summary, capture timestamps, 64-bit dHash
+  - Supports culling metadata: session names, EXIF summary, capture timestamps, 64-bit dHash
     duplicate clusters, star ratings (0-5), color labels, and explicit per-photo analysis error tracking.
   - Auto-migrates existing SQLite databases cleanly without data loss.
 """

@@ -31,7 +31,7 @@ interface SurveyModalProps {
 }
 
 /**
- * Aftershoot-style Survey Mode (Hotkey `N`):
+ * Survey Mode (Hotkey `N`):
  * Displays 2–16 similar frames from a duplicate/burst stack side-by-side with
  * Key-Face Zoom toggle, blink badges, sharpness scores, and single-key Swap AI Pick (`S`).
  */

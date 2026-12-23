@@ -1,4 +1,4 @@
-"""FastAPI REST API for Picksel (100% local backend, hardened & Aftershoot-ready).
+"""FastAPI REST API for Picksel (100% local backend, hardened & production-ready).
 
 Fixes & additions:
   - Strict ``session_id`` regex validation & storage path-containment guards.

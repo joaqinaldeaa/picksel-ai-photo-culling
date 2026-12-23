@@ -39,7 +39,7 @@ Kami telah [☐ belum / ☑ sudah] mendapatkan izin tertulis dari pemilik reposi
 | MediaPipe Face Landmarker integration | `frontend/src/lib/engine/faceLandmarker.ts` | zee-312 |
 | Pipeline ML (train, evaluate, ethics) | `ml/train.py`, `ml/evaluate.py`, `ml/ethics_eval.py` | zee-312 |
 | UI culling workspace | `frontend/src/components/ReviewWorkspace.tsx` | zee-312 |
-| Model weights (LR JSON + HistGB joblib) | `ml/models/browser_model_weights.json` | zee-312 |
+| Model weights (LR JSON + Ensemble joblib) | `ml/models/browser_model_weights.json` | zee-312 |
 | Dataset preparation (KonIQ-10k) | `ml/prepare_koniq10k.py`, `ml/split_dataset.py` | zee-312 |
 | FastAPI backend | `backend/app/main.py`, `backend/app/analyzer.py` | zee-312 |
 

@@ -1,10 +1,9 @@
 /**
  * Fast client-side Camera RAW embedded-JPEG preview extractor.
  *
- * Mirrors how Aftershoot and Photo Mechanic cull RAW shoots (CR2, CR3, NEF,
- * ARW, DNG, RAF, ORF, RW2) in milliseconds: every modern camera RAW container
+ * Every modern camera RAW container (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2)
  * embeds a full- or half-resolution JPEG preview inside its TIFF/ISOBMFF header.
- * We scan for the largest valid JPEG SOI (FF D8 FF) ... EOI (FF D9) segment
+ * This extracts it in milliseconds by scanning for JPEG SOI (FF D8 FF) ... EOI (FF D9)
  * directly in memory with zero server uploads.
  */
 

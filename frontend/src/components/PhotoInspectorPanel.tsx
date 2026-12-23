@@ -39,7 +39,7 @@ interface PhotoInspectorPanelProps {
 
 /**
  * Unified Photo Inspector shared across ReviewWorkspace Right Rail & PhotoDetailModal Loupe.
- * Eliminates ~120 lines of duplicated JSX while surfacing Aftershoot-grade metadata:
+ * Eliminates ~120 lines of duplicated JSX while surfacing professional culling metadata:
  * Star Ratings, Color Labels, Key-Face Crops (Blink/Smile), Burst Cluster jump, Histogram, and AI Notes.
  */
 export function PhotoInspectorPanel({

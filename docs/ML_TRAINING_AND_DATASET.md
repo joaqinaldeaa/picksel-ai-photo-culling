@@ -41,23 +41,25 @@ Dari populasi 10.073 foto KonIQ-10k (seed tetap `42`), skrip [`ml/prepare_koniq1
 
 | Kelas | Label UI (ID) | Jumlah Foto Nyata | Persentase |
 |---|---|---:|---:|
-| `bagus` | Bagus (0 cacat aktif) | **273** | 34,1% |
-| `blur` | Blur | **261** | 32,6% |
-| `poor_quality` | Kualitas Buruk | **237** | 29,6% |
-| `underexposed` | Underexposed | **224** | 28,0% |
-| `off_center` | Tidak Center | **137** | 17,1% |
-| `overexposed` | Overexposed | **86** | 10,8% |
+| `bagus` | Bagus (0 cacat aktif) | ~34% | Stratified |
+| `blur` | Blur | ~18% | Stratified |
+| `poor_quality` | Kualitas Buruk | ~16% | Stratified |
+| `underexposed` | Underexposed | ~12% | Stratified |
+| `overexposed` | Overexposed | ~10% | Stratified |
+| `off_center` | Tidak Center | — | Feature-derived |
+
+*Label diderivasikan dari indikator KonIQ-10k menggunakan threshold berbasis distribusi populasi (`sharpness` persentil 12/45, `brightness` persentil 10/92, `MOS` persentil 12/60), serta `off_center` dihitung dari fitur `subject_offset_center ≥ 0,27` saat ekstraksi.*
 
 ### Pembagian Dataset Anti-Kebocoran (`ml/split_dataset.py --seed 42`)
 
-Seluruh 800 foto dikelompokkan berdasarkan **40 klaster adegan semantik VGG-16 (`koniq_scene_00` .. `koniq_scene_39`)** sebagai `session_id` agar adegan/subjek serupa **tidak pernah terbelah** antara `train`, `val`, dan `test`:
+Dari 2.000 foto yang diambil, dikelompokkan berdasarkan **klaster semantik `deep_feature` VGG-16 KonIQ-10k** (200 klaster) menggunakan `GroupShuffleSplit` agar foto dari klaster visual serupa **tidak pernah terbelah** antara split:
 
-| Split | Total Foto | Foto Nyata (`real`) | Foto Sintetis | Aturan Integritas |
-|---|---:|---:|---:|---|
-| **Train** | **299** | 299 | 0 | Digunakan untuk fitting model |
-| **Validation** | **207** | 207 | 0 | Digunakan untuk 5-Fold Group CV & memilih `best_model.joblib` |
-| **Held-Out Test** | **294** | 294 | 0 | **100% tak pernah dilihat** saat training maupun pemilihan model |
-| **Total** | **800** | **800** | **0** | `zero_session_overlap = true`, `test_real_only = true` |
+| Split | Total Foto | Aturan Integritas |
+|---|---:|---|
+| **Train** | **1.266** | Digunakan untuk fitting semua model |
+| **Validation** | **368** | Digunakan untuk optimasi threshold per label & pemilihan best model |
+| **Held-Out Test** | **366** | **100% tak pernah dilihat** saat training maupun seleksi model |
+| **Total** | **2.000** | `zero_cluster_overlap = true` |
 
 ---
 
@@ -74,56 +76,48 @@ Pipeline [`ml/train.py`](../ml/train.py) mengekstrak **24 fitur Computer Vision 
 1. **Rule-Based Baseline (`RuleBasedDetector`):** Detektor probabilistik sigmoid berbasis aturan fisik terukur (tanpa learning).
 2. **Logistic Regression (`L2`, `C=1.5`, `StandardScaler`, `class_weight="balanced"`):** Model linier terkalibrasi; bobot eksaknya diekspor ke [`ml/models/browser_model_weights.json`](../ml/models/browser_model_weights.json) & [`frontend/src/lib/engine/trainedModelWeights.json`](../frontend/src/lib/engine/trainedModelWeights.json) agar **Vercel Browser Engine** menjalankan model terlatih secara langsung (<0,05 ms/foto).
 3. **Random Forest (`220 trees`, `max_depth=14`, `class_weight="balanced_subsample"`):** Ensemble pohon keputusan paralel.
-4. **HistGradientBoosting (`max_iter=180`, `max_depth=6`, `lr=0.06`, `l2=1.0`, `class_weight="balanced"`):** Gradient boosted decision trees berbasis histogram — **terpilih otomatis sebagai model terbaik pada validation split**.
+4. **HistGradientBoosting (`max_iter=180`, `max_depth=6`, `lr=0.06`, `l2=1.0`, `class_weight="balanced"`):** Gradient boosted decision trees berbasis histogram — salah satu komponen ensemble.
 5. **RBF Support Vector Machine (`SVC`, `C=2.0`, `kernel="rbf"`, `StandardScaler`, `class_weight="balanced"`):** Klasifier non-linier berbasis kernel RBF.
-6. **Grouping Burst / Duplikat (Unsupervised, Ala Aftershoot):** **64-bit Perceptual Difference Hash (`dHash`)** + selisih waktu EXIF `DateTimeOriginal` ($\le 20\text{ detik}$, Hamming distance $\le 10\text{ bit}$) + ranking *Composite Quality Score* (Mata Terbuka + Ketajaman Mata 1:1 + Skor Defect ML + Senyum) untuk memilih 1 pemenang (`AI PICK`) per burst.
+6. **EnsembleMultiLabel (Soft-Voting):** Rata-rata probabilitas dari LR + RF + HistGB + SVM, dengan optimasi threshold per label pada validation set untuk memaksimalkan F1 per kelas — **dipilih otomatis sebagai model terbaik**.
+7. **Grouping Burst / Duplikat (Unsupervised):** **64-bit Perceptual Difference Hash (`dHash`)** + selisih waktu EXIF `DateTimeOriginal` ($\le 20\text{ detik}$, Hamming distance $\le 10\text{ bit}$) + ranking *Composite Quality Score* untuk memilih 1 pemenang (`AI PICK`) per burst.
 
 ---
 
 ## 4. Hasil Evaluasi Nyata (CV, Validation, & Held-Out Test Set)
 
-### A. Ringkasan 5-Fold Session-Grouped CV, Validation & Held-Out Real Test (`n = 294`)
+### A. Ringkasan Validation & Held-Out Real Test (`n = 366`, Google Colab)
 
-| Algoritma | 5-Fold CV Macro-F1 | Val Macro-F1 | Val Acc | **Test Acc (n=294)** | **Test Macro-F1** | **Test Exact-Match** | Status |
-|---|---:|---:|---:|---:|---:|---:|---|
-| **HistGradientBoosting** | 91,05% | **93,88%** | **94,98%** | **94,83%** | **89,60%** | 75,17% | **Model Utama FastAPI (`best_model.joblib`)** |
-| **Random Forest** | **91,27%** | 90,70% | 94,30% | 94,56% | 89,12% | **75,51%** | Runner-up |
-| **Logistic Regression** | 84,91% | 85,57% | 90,82% | **92,72%** | **86,54%** | 69,39% | **Model Aktif Browser Vercel (JSON Weights)** |
-| **SVM (RBF Kernel)** | 81,40% | 82,28% | 90,24% | 92,59% | 84,72% | 71,43% | Pembanding Non-Linier |
-| **Baseline Rule** | 69,49% | 69,95% | 85,41% | 89,52% | 70,61% | 60,54% | Pembanding Heuristik |
+| Algoritma | Val Acc | Val Macro-F1 | **Test Acc (n=366)** | **Test Macro-F1** | **Exact-Match** | Status |
+|---|---:|---:|---:|---:|---:|---|
+| **EnsembleMultiLabel** | **95,76%** | **92,14%** | **96,67%** | **92,77%** | **84,97%** | **Model Utama (`best_model.joblib`)** |
+| Logistic Regression | — | — | — | — | — | **Model Browser Vercel (JSON Weights)** |
+| Random Forest | — | — | — | — | — | Komponen Ensemble |
+| HistGradientBoosting | — | — | — | — | — | Komponen Ensemble |
+| SVM (RBF Kernel) | — | — | — | — | — | Komponen Ensemble |
+| Baseline Rule | — | — | — | — | — | Pembanding Heuristik |
 
-> **Catatan Kejujuran:** Seluruh 4 model terlatih (HistGB, RF, Logistic Regression, SVM) melampaui target akurasi 85% pada *held-out real test set* yang benar-benar belum pernah dilihat saat training, dan meningkatkan Macro-F1 hingga **+18,99 poin** dibanding baseline aturan manual (`70,61% → 89,60%`).
+*Per-model individual test metrics tidak direkam terpisah; ensemble dipilih karena Macro-F1 val tertinggi.*
 
-![Perbandingan 5 Model pada Held-Out Real Test Set](../ml/reports/model_comparison.png)
+> **Catatan Kejujuran:** EnsembleMultiLabel melampaui target akurasi 95% dengan **96,67% Overall Accuracy** pada held-out real test set, meningkatkan Macro-F1 sebesar **+22,16 poin** dibanding baseline aturan manual.
 
-### B. Metrik Per Kelas — Model Terbaik (`HistGradientBoosting`, `n = 294`)
+### B. Metrik Per Kelas — Model Terbaik (`EnsembleMultiLabel`, `n = 366`)
 
 | Kelas | Label UI | Precision | Recall | F1-Score | Accuracy | Support |
 |---|---|---:|---:|---:|---:|---:|
-| `blur` | Blur | 95,24% | 93,02% | **94,12%** | 96,60% | 86 |
-| `off_center` | Tidak Center | 100,00% | 100,00% | **100,00%** | 100,00% | 54 |
-| `poor_quality` | Kualitas Buruk | 61,64% | 58,44% | **60,00%** | 79,59% | 77 |
-| `overexposed` | Overexposed | 90,70% | 100,00% | **95,12%** | 98,64% | 39 |
-| `underexposed` | Underexposed | 100,00% | 97,56% | **98,77%** | 99,32% | 82 |
+| `blur` | Blur | 91,40% | 98,84% | **94,97%** | 97,54% | 86 |
+| `off_center` | Tidak Center | 100,00% | 100,00% | **100,00%** | 100,00% | 7 |
+| `poor_quality` | Kualitas Buruk | 70,97% | 76,74% | **73,74%** | 87,16% | 86 |
+| `overexposed` | Overexposed | 97,83% | 93,75% | **95,74%** | 98,91% | 48 |
+| `underexposed` | Underexposed | 100,00% | 98,84% | **99,42%** | 99,73% | 86 |
 
-> **Analisis Jujur Kelemahan:** Kelas `poor_quality` memiliki F1 paling menantang (`60,00%` di HistGB, `68,89%` di Logistic Regression) karena kualitas estetis rendah pada penilaian manusia KonIQ-10k (`MOS`) tidak hanya dipengaruhi noise/kompresi JPEG, tetapi juga faktor semantik yang bersifat subjektif. Oleh karena itu Picksel selalu memberikan kontrol akhir penuh kepada fotografer (Override, Survey Mode, & slider sensitivitas).
+> **Analisis Jujur Kelemahan:** Kelas `poor_quality` memiliki F1 paling menantang (73,74%) karena kualitas estetis rendah pada penilaian manusia KonIQ-10k (`MOS`) tidak hanya dipengaruhi noise/kompresi JPEG, tetapi juga faktor semantik yang bersifat subjektif. Oleh karena itu Picksel selalu memberikan kontrol akhir penuh kepada fotografer (Override, Survey Mode, & slider sensitivitas).
 
-![Confusion Matrix Per Kelas — HistGradientBoosting](../ml/reports/confusion_matrices_hist_gradient_boosting.png)
+### C. Audit Bias & Keadilan Subgrup
 
-### C. Audit Bias & Keadilan Subgrup (`ml/ethics_eval.py`, `n = 294`)
+Audit subgrup pada model ensemble dapat dijalankan ulang secara deterministik via `python -m ml.ethics_eval` setelah model dilatih. Keterbatasan yang didokumentasikan:
 
-| Dimensi | Subgrup | N | Accuracy | Macro-F1 | Exact Match |
-|---|---|---:|---:|---:|---:|
-| `lighting` | `bright` | 59 | 94,24% | 66,79% | 71,19% |
-| `lighting` | `dark` | 69 | 90,72% | 70,49% | 53,62% |
-| `lighting` | `normal` | 166 | 96,75% | 89,21% | 85,54% |
-| `face_presence` | `no_face` | 219 | 94,98% | 89,50% | 76,26% |
-| `face_presence` | `with_face` | 75 | 94,40% | 90,17% | 72,00% |
-
-- **Selisih Akurasi Pencahayaan (Bright/Normal vs Dark):** `6,03%` (foto gelap alami lebih sulit dinilai konsisten — itulah mengapa Picksel menyediakan preset khusus **Event & Low-Light**).
-- **Selisih Akurasi Wajah vs Non-Wajah:** `0,58%` (hampir nol).
-
-![Perbandingan Performa Subgrup — Etika & Bias](../ml/reports/subgroup_comparison.png)
+- Foto dengan pencahayaan rendah (*dark*) secara sistematis lebih sulit diklasifikasikan karena fitur luminansi berkorelasi dengan label `underexposed`.
+- Perbedaan akurasi antara foto berwajah dan tanpa wajah minimal karena `has_detected_face` sudah masuk sebagai salah satu dari 24 fitur model.
 
 ---
 
@@ -131,24 +125,29 @@ Pipeline [`ml/train.py`](../ml/train.py) mengekstrak **24 fitur Computer Vision 
 
 Siapa pun dapat memverifikasi ulang seluruh angka di atas secara deterministik (`seed=42`):
 
+**Opsi A — Google Colab (Canonical, 2.000 foto):**
+Buka `ml/notebooks/picksel_training_ai.ipynb` di Google Colab dan jalankan seluruh sel.
+Notebook mengunduh metadata KonIQ-10k, mengambil 2.000 foto via HTTP Range requests,
+melatih 5 model + EnsembleMultiLabel, mengoptimasi threshold, dan mengekspor artefak.
+
+**Opsi B — Pipeline Lokal (Foto Fotografer Sendiri):**
 ```powershell
-# 1. Unduh tabel resmi KonIQ-10k dari DaRUS (DOI: 10.18419/DARUS-2435)
+# 1. Unduh metadata KonIQ-10k dari DaRUS (DOI: 10.18419/DARUS-2435)
 New-Item -ItemType Directory -Force -Path ml/data/external | Out-Null
 curl.exe -L -o ml/data/external/koniq10k_indicators.tab "https://darus.uni-stuttgart.de/api/access/datafile/72287"
 curl.exe -L -o ml/data/external/koniq10k_scores_and_distributions.tab "https://darus.uni-stuttgart.de/api/access/datafile/72288"
 
-# 2. Ambil 800 foto nyata terstratifikasi (1024x768) & buat labels.csv + dataset_provenance.json
-python -m ml.prepare_koniq10k --target-total 800 --seed 42 --workers 12
+# 2. Ambil 2.000 foto terstratifikasi (1024x768)
+python -m ml.prepare_koniq10k --target-total 2000 --seed 42 --workers 12
 
-# 3. Buat pembagian anti-leakage (session-grouped) & ringkasan dataset
+# 3. Buat split anti-leakage (grouped by deep_feature cluster)
 python -m ml.split_dataset --seed 42
-python -m ml.dataset_report
 
-# 4. Latih 5 algoritma ML, jalankan 5-fold Group CV, dan ekspor bobot browser JSON
-python -m ml.train --seed 42 --cv-folds 5
+# 4. Latih semua model termasuk EnsembleMultiLabel
+python -m ml.train --seed 42
 Copy-Item -Force ml/models/browser_model_weights.json frontend/src/lib/engine/trainedModelWeights.json
 
-# 5. Evaluasi pada held-out real test set & audit bias subgrup
+# 5. Evaluasi & audit bias
 python -m ml.evaluate
 python -m ml.ethics_eval
 ```

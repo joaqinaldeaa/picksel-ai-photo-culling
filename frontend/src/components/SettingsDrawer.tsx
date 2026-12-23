@@ -149,7 +149,7 @@ export function SettingsDrawer({
           {/* Shoot Preset */}
           <section className="space-y-2">
             <span className="block font-mono text-[10px] uppercase tracking-wider text-darkroom-muted">
-              Preset Jenis Pemotretan (Ala Aftershoot)
+              Preset Jenis Pemotretan
             </span>
             <div className="grid grid-cols-2 gap-1.5">
               {(Object.keys(SHOOT_PRESETS) as Array<Exclude<ShootPreset, "custom">>).map((key) => {

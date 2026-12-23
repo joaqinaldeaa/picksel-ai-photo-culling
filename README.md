@@ -6,14 +6,14 @@
 > **AI Algorithm Flow & Technical Spec:** [docs/ai_algorithm_flow.md](docs/ai_algorithm_flow.md)  
 > **System Architecture:** [docs/architecture.md](docs/architecture.md)
 
-Picksel is a 100% local, **Aftershoot-grade AI-assisted photo culling web application** built for professional photographers to complete first-pass selection faster while reducing decision fatigue and preserving full creative control.
+Picksel is a 100% local, **AI-assisted photo culling web application** built for professional photographers to complete first-pass selection faster while reducing decision fatigue and preserving full creative control.
 
-### Key Pro Culling Capabilities (Aftershoot-Style Workflow)
+### Key Pro Culling Capabilities
 - **Camera RAW & Zero-Copy Local Folder Ingest:** Supports **CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2** (via fast embedded JPEG preview extraction), JPG, PNG, WebP, and HEIC (FastAPI). Chrome/Edge desktop supports **Zero-Copy Local Folder access** (`showDirectoryPicker`) without duplicating gigabytes into browser storage.
 - **On-Device Face, Eyes-Closed (Blink) & Key-Face Zoom:** Runs Google AI Edge **MediaPipe Face Landmarker** (478 3D landmarks + 52 ARKit blendshapes) locally in WASM/WebGL to detect closed eyes, smile expressions, Key-Face crops, and 1:1 native-resolution eye sharpness.
 - **Duplicate / Burst Grouping + Survey Mode (`N`):** Clusters burst frames via 64-bit perceptual `dHash` + EXIF `DateTimeOriginal`, auto-picks the sharpest open-eyed winner per cluster, and lets you inspect 2–16 duplicates side-by-side in **Survey Mode (`N`)** with Key-Face zoom (`F`) and single-key AI Pick swap (`S`).
 - **Pro Keyboard Velocity & Metadata:** Shoot-type presets (*Wedding, Portrait, Event Low-Light, Sports, Architecture*), Star Ratings (`1–5`), Color Labels (`6–9`), Auto-Advance, `Ctrl+Z` Undo, true synced 1:1 Pan/Zoom Loupe & A/B Compare, and **Adobe Lightroom / Capture One `.xmp` sidecar export** (direct to local folder or lightweight `.xmp` ZIP).
-- **Verified Machine Learning (KonIQ-10k):** Trained and benchmarked across 5 algorithms on **800 verified real 1024×768 photographs** from **KonIQ-10k** (University of Konstanz, *IEEE TIP 2020*, DOI `10.1109/TIP.2020.2967829`, 85,806 human ratings, 40 zero-leakage semantic sessions): **HistGradientBoosting 94.83% Acc / 89.60% Macro-F1** (FastAPI) and **Logistic Regression 92.72% Acc / 86.54% Macro-F1** (runs natively in Vercel browser). See **[docs/ML_TRAINING_AND_DATASET.md](docs/ML_TRAINING_AND_DATASET.md)**.
+- **Verified Machine Learning (KonIQ-10k):** Trained on **2,000 stratified photos** from **KonIQ-10k** (University of Konstanz, *IEEE TIP 2020*, DOI `10.1109/TIP.2020.2967829`, CC-BY 4.0) via Google Colab (see `ml/notebooks/picksel_training_ai.ipynb`): **EnsembleMultiLabel 96.67% Acc / 92.77% Macro-F1** (FastAPI) and **Logistic Regression** weights bundled for the in-browser engine. See **[docs/ML_TRAINING_AND_DATASET.md](docs/ML_TRAINING_AND_DATASET.md)**.
 
 Every uploaded photo is analyzed locally using computer-vision feature extraction and multi-label machine learning models, grouping potential issues into 5 categories:
 1. **Blur**
@@ -200,10 +200,11 @@ Open **`http://localhost:3000`** in your browser.
    python -m ml.split_dataset --seed 42
    python -m ml.dataset_report
    ```
-5. **Train and compare models** (Baseline, Random Forest, SVM; add `--include-mobilenet` if PyTorch is installed):
+5. **Train and compare models** (Baseline, LR, RF, HistGB, SVM, plus soft-voting Ensemble; add `--include-mobilenet` if PyTorch is installed):
    ```powershell
    python -m ml.train --seed 42
    ```
+   *Alternatively, run the full KonIQ-10k Colab benchmark: `ml/notebooks/picksel_training_ai.ipynb`.*
 6. **Evaluate on the held-out real test set** (exports CSVs & PNG charts to `ml/reports/` and updates `ml/models/best_model.joblib`):
    ```powershell
    python -m ml.evaluate

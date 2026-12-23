@@ -2,9 +2,14 @@
 
 Trains and compares:
   1. Baseline: explainable rule-based threshold detector (``RuleBasedDetector``)
-  2. Random Forest: ``SafeMultiLabelClassifier(RandomForestClassifier)``
-  3. SVM: ``SafeMultiLabelClassifier(SVC(probability=True))`` with StandardScaler
+  2. Logistic Regression / Random Forest / HistGradientBoosting / SVM (RBF)
+  3. Ensemble: ``EnsembleMultiLabel`` soft-voting average of the four ML models
   4. Optional MobileNetV2 transfer learning (``--include-mobilenet``, requires PyTorch)
+
+Per-label decision thresholds are optimised on the validation split (maximising
+per-label F1) and stored in the saved bundle so inference reproduces training
+behaviour. The same pipeline powers the canonical Google Colab training
+notebook ``ml/notebooks/picksel_training_ai.ipynb`` (KonIQ-10k).
 
 Uses K-fold cross-validation grouped by ``session_id`` on train+val (falling back
 to standard K-fold only when fewer than ``k`` sessions exist), fixed random seed,
@@ -38,7 +43,11 @@ from ml import config
 from ml.baseline import RuleBasedDetector
 from ml.features import FEATURE_NAMES, extract_features_with_context
 from ml.image_io import CorruptImageError, load_image_rgb, read_labels_csv
-from ml.modeling import SafeMultiLabelClassifier, predict_bundle_probabilities
+from ml.modeling import (
+    EnsembleMultiLabel,
+    SafeMultiLabelClassifier,
+    predict_bundle_probabilities,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -240,6 +249,67 @@ def export_browser_model_weights(
     return out_path
 
 
+def optimize_thresholds(
+    y_true: np.ndarray,
+    probs: np.ndarray,
+) -> list[float]:
+    """Grid-search the decision threshold per label that maximises F1 on validation data."""
+    y_t = np.asarray(y_true, dtype=int)
+    grid = np.round(np.arange(0.05, 0.96, 0.01), 2)
+    thresholds: list[float] = []
+    for idx in range(y_t.shape[1]):
+        yt = y_t[:, idx]
+        if yt.sum() == 0 or (yt == 0).sum() == 0:
+            thresholds.append(0.5)
+            continue
+        best_t, best_f1 = 0.5, -1.0
+        for t in grid:
+            yp = (probs[:, idx] >= t).astype(int)
+            tp = int(((yp == 1) & (yt == 1)).sum())
+            fp = int(((yp == 1) & (yt == 0)).sum())
+            fn = int(((yp == 0) & (yt == 1)).sum())
+            denom = 2 * tp + fp + fn
+            f1 = (2 * tp / denom) if denom > 0 else 0.0
+            if f1 > best_f1:
+                best_f1, best_t = f1, float(t)
+        thresholds.append(best_t)
+    return thresholds
+
+
+def export_model_metadata(
+    bundle: dict[str, Any],
+    thresholds: list[float],
+    metrics: dict[str, Any],
+    dataset: str,
+    dataset_doi: str,
+    split_counts: dict[str, int],
+    out_path: Path,
+) -> Path:
+    """Write ml/models/model_metadata.json describing the selected best model bundle."""
+    payload = {
+        "model_name": bundle["model_name"],
+        "model_version": bundle.get("model_version", f"{bundle['model_name']}_v1"),
+        "picksel_integration": "best_model.joblib",
+        "feature_count": len(bundle.get("feature_names", FEATURE_NAMES)),
+        "label_columns": bundle.get("label_columns", list(config.LABEL_COLUMNS)),
+        "thresholds": thresholds,
+        "seed": bundle.get("seed", config.RANDOM_SEED),
+        "dataset": dataset,
+        "dataset_doi": dataset_doi,
+        "train_samples": split_counts.get("train", 0),
+        "val_samples": split_counts.get("val", 0),
+        "test_samples": split_counts.get("test", 0),
+        "val_overall_accuracy": metrics.get("overall_accuracy"),
+        "val_macro_f1": metrics.get("macro_f1"),
+        "test_overall_accuracy": None,
+        "test_macro_f1": None,
+        "test_per_class": None,
+    }
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    return out_path
+
+
 def _run_cross_validation(
     model_name: str,
     seed: int,
@@ -415,10 +485,15 @@ def train_models(
             "model": model,
             "cv_metrics": cv_stats,
         }
+        # Store the train-only fitted model so we can build the ensemble from it.
+        bundle["_train_fitted_model"] = model
 
+        thresholds = [0.5] * len(config.LABEL_COLUMNS)
         if X_val.shape[0] > 0:
             val_probs = predict_bundle_probabilities(bundle, X_val)
-            val_metrics = compute_multilabel_metrics(y_val, (val_probs >= 0.5).astype(int))
+            thresholds = optimize_thresholds(y_val, val_probs)
+            val_preds = (val_probs >= np.asarray(thresholds)[None, :]).astype(int)
+            val_metrics = compute_multilabel_metrics(y_val, val_preds)
         else:
             val_metrics = {
                 "overall_accuracy": cv_stats["cv_overall_accuracy"],
@@ -429,6 +504,7 @@ def train_models(
             }
 
         bundle["val_metrics"] = val_metrics
+        bundle["thresholds"] = thresholds
 
         # Refit final artifact on train + val (never touches test!) before saving.
         if X_val.shape[0] > 0 and not isinstance(model, RuleBasedDetector):
@@ -443,6 +519,76 @@ def train_models(
             "artifact_path": str(artifact_path),
             "cv_metrics": cv_stats,
             "val_metrics": val_metrics,
+            "thresholds": thresholds,
+        }
+
+    ensemble_member_names = [
+        "logistic_regression",
+        "random_forest",
+        "hist_gradient_boosting",
+        "svm_rbf",
+    ]
+    available_members = [n for n in ensemble_member_names if n in bundles]
+    if len(available_members) >= 2:
+        ens_train_model = EnsembleMultiLabel(
+            [bundles[n]["_train_fitted_model"] for n in available_members]
+        )
+        ens_final_model = EnsembleMultiLabel([bundles[n]["model"] for n in available_members])
+
+        ens_cv = {
+            "cv_folds": int(
+                np.mean([results[n]["cv_metrics"]["cv_folds"] for n in available_members])
+            ),
+            "cv_macro_f1": round(
+                float(np.mean([results[n]["cv_metrics"]["cv_macro_f1"] for n in available_members])),
+                4,
+            ),
+            "cv_overall_accuracy": round(
+                float(
+                    np.mean(
+                        [results[n]["cv_metrics"]["cv_overall_accuracy"] for n in available_members]
+                    )
+                ),
+                4,
+            ),
+        }
+        ens_thresholds = [0.5] * len(config.LABEL_COLUMNS)
+        if X_val.shape[0] > 0:
+            ens_probs = ens_train_model.predict_proba_matrix(X_val)
+            ens_thresholds = optimize_thresholds(y_val, ens_probs)
+            ens_preds = (ens_probs >= np.asarray(ens_thresholds)[None, :]).astype(int)
+            ens_val_metrics = compute_multilabel_metrics(y_val, ens_preds)
+        else:
+            ens_val_metrics = {
+                "overall_accuracy": ens_cv["cv_overall_accuracy"],
+                "exact_match_accuracy": 0.0,
+                "macro_f1": ens_cv["cv_macro_f1"],
+                "micro_f1": 0.0,
+                "per_class": {},
+            }
+
+        ens_bundle = {
+            "model_name": "ensemble",
+            "model_version": "ensemble_v1",
+            "feature_names": list(FEATURE_NAMES),
+            "label_columns": list(config.LABEL_COLUMNS),
+            "seed": seed,
+            "model": ens_final_model,
+            "cv_metrics": ens_cv,
+            "val_metrics": ens_val_metrics,
+            "thresholds": ens_thresholds,
+            "member_models": available_members,
+            "_train_fitted_model": ens_train_model,
+        }
+        ens_path = models_dir / "ensemble.joblib"
+        joblib.dump(ens_bundle, ens_path)
+        bundles["ensemble"] = ens_bundle
+        results["ensemble"] = {
+            "artifact_path": str(ens_path),
+            "cv_metrics": ens_cv,
+            "val_metrics": ens_val_metrics,
+            "thresholds": ens_thresholds,
+            "member_models": available_members,
         }
 
     # Select best model strictly from CV + validation (never peeking at test!).
@@ -477,6 +623,24 @@ def train_models(
     mobilenet_info = None
     if include_mobilenet:
         mobilenet_info = _train_optional_mobilenet(train_kept, val_kept, data_dir, models_dir, seed)
+
+    split_counts = {
+        "train": int(X_train.shape[0]),
+        "val": int(X_val.shape[0]),
+        "test": 0,
+    }
+    best_thresholds = results[best_name].get("thresholds", [0.5] * len(config.LABEL_COLUMNS))
+    best_val_metrics = results[best_name]["val_metrics"]
+
+    export_model_metadata(
+        bundles[best_name],
+        thresholds=best_thresholds,
+        metrics=best_val_metrics,
+        dataset="KonIQ-10k (CC-BY 4.0)",
+        dataset_doi="10.18419/DARUS-2435",
+        split_counts=split_counts,
+        out_path=models_dir / "model_metadata.json",
+    )
 
     summary = {
         "seed": seed,

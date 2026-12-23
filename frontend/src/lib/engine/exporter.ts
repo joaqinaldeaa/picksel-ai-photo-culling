@@ -46,7 +46,7 @@ export function buildXmpSidecarXml(photo: {
 }): string {
   let xmpRating = photo.status === "reject" ? -1 : Math.max(0, Math.min(5, photo.starRating ?? 0));
   if (photo.status === "keep" && xmpRating === 0) {
-    xmpRating = 3; // Aftershoot convention: Selected maps to 3 stars when unrated
+    xmpRating = 3; // Convention: Selected maps to 3 stars when unrated
   }
 
   let lrLabel = ADOBE_LABEL_MAP[photo.colorLabel ?? "none"] ?? "";
@@ -165,7 +165,7 @@ export async function exportXmpSidecarsZipLocally(
 
 /**
  * Directly writes Adobe .xmp sidecars into a user-selected local shoot folder via
- * File System Access API (Chrome/Edge desktop) — mirrors Aftershoot's 0-copy Lightroom sync.
+ * File System Access API (Chrome/Edge desktop) — zero-copy folder sync for Lightroom/Capture One round-trips.
  */
 export async function writeXmpSidecarsToLocalFolder(
   photos: StoredLocalPhotoMeta[],

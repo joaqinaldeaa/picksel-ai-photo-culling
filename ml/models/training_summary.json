@@ -1,266 +1,43 @@
 {
   "seed": 42,
-  "train_samples": 299,
-  "val_samples": 207,
-  "selected_best_model": "hist_gradient_boosting",
-  "best_model_path": "/sessions/jolly-vibrant-brahmagupta1943ba/mnt/outputs/Picksel-Workspace/working-project/Picksel/ml/models/best_model.joblib",
-  "browser_weights_path": "/sessions/jolly-vibrant-brahmagupta1943ba/mnt/outputs/Picksel-Workspace/working-project/Picksel/ml/models/browser_model_weights.json",
-  "models": {
-    "baseline_rule": {
-      "artifact_path": "/sessions/jolly-vibrant-brahmagupta1943ba/mnt/outputs/Picksel-Workspace/working-project/Picksel/ml/models/baseline_rule.joblib",
-      "cv_metrics": {
-        "cv_folds": 5,
-        "cv_macro_f1": 0.6886,
-        "cv_overall_accuracy": 0.8855
-      },
-      "val_metrics": {
-        "overall_accuracy": 0.8541,
-        "exact_match_accuracy": 0.4203,
-        "macro_f1": 0.6995,
-        "micro_f1": 0.7279,
-        "per_class": {
-          "blur": {
-            "precision": 0.9853,
-            "recall": 0.6979,
-            "f1": 0.8171,
-            "accuracy": 0.8551,
-            "support": 96
-          },
-          "off_center": {
-            "precision": 0.8372,
-            "recall": 1.0,
-            "f1": 0.9114,
-            "accuracy": 0.9662,
-            "support": 36
-          },
-          "poor_quality": {
-            "precision": 0.0,
-            "recall": 0.0,
-            "f1": 0.0,
-            "accuracy": 0.5266,
-            "support": 90
-          },
-          "overexposed": {
-            "precision": 0.6957,
-            "recall": 1.0,
-            "f1": 0.8205,
-            "accuracy": 0.9662,
-            "support": 16
-          },
-          "underexposed": {
-            "precision": 0.9022,
-            "recall": 1.0,
-            "f1": 0.9486,
-            "accuracy": 0.9565,
-            "support": 83
-          }
-        }
-      }
-    },
-    "logistic_regression": {
-      "artifact_path": "/sessions/jolly-vibrant-brahmagupta1943ba/mnt/outputs/Picksel-Workspace/working-project/Picksel/ml/models/logistic_regression.joblib",
-      "cv_metrics": {
-        "cv_folds": 5,
-        "cv_macro_f1": 0.833,
-        "cv_overall_accuracy": 0.9248
-      },
-      "val_metrics": {
-        "overall_accuracy": 0.9082,
-        "exact_match_accuracy": 0.6425,
-        "macro_f1": 0.8557,
-        "micro_f1": 0.8621,
-        "per_class": {
-          "blur": {
-            "precision": 0.8381,
-            "recall": 0.9167,
-            "f1": 0.8756,
-            "accuracy": 0.8792,
-            "support": 96
-          },
-          "off_center": {
-            "precision": 0.8095,
-            "recall": 0.9444,
-            "f1": 0.8718,
-            "accuracy": 0.9517,
-            "support": 36
-          },
-          "poor_quality": {
-            "precision": 0.7103,
-            "recall": 0.8444,
-            "f1": 0.7716,
-            "accuracy": 0.7826,
-            "support": 90
-          },
-          "overexposed": {
-            "precision": 0.6667,
-            "recall": 1.0,
-            "f1": 0.8,
-            "accuracy": 0.9614,
-            "support": 16
-          },
-          "underexposed": {
-            "precision": 0.9222,
-            "recall": 1.0,
-            "f1": 0.9595,
-            "accuracy": 0.9662,
-            "support": 83
-          }
-        }
-      }
-    },
-    "random_forest": {
-      "artifact_path": "/sessions/jolly-vibrant-brahmagupta1943ba/mnt/outputs/Picksel-Workspace/working-project/Picksel/ml/models/random_forest.joblib",
-      "cv_metrics": {
-        "cv_folds": 5,
-        "cv_macro_f1": 0.9059,
-        "cv_overall_accuracy": 0.958
-      },
-      "val_metrics": {
-        "overall_accuracy": 0.942,
-        "exact_match_accuracy": 0.7343,
-        "macro_f1": 0.9059,
-        "micro_f1": 0.9065,
-        "per_class": {
-          "blur": {
-            "precision": 0.956,
-            "recall": 0.9062,
-            "f1": 0.9305,
-            "accuracy": 0.9372,
-            "support": 96
-          },
-          "off_center": {
-            "precision": 1.0,
-            "recall": 1.0,
-            "f1": 1.0,
-            "accuracy": 1.0,
-            "support": 36
-          },
-          "poor_quality": {
-            "precision": 0.7766,
-            "recall": 0.8111,
-            "f1": 0.7935,
-            "accuracy": 0.8164,
-            "support": 90
-          },
-          "overexposed": {
-            "precision": 0.7778,
-            "recall": 0.875,
-            "f1": 0.8235,
-            "accuracy": 0.971,
-            "support": 16
-          },
-          "underexposed": {
-            "precision": 0.9878,
-            "recall": 0.9759,
-            "f1": 0.9818,
-            "accuracy": 0.9855,
-            "support": 83
-          }
-        }
-      }
-    },
-    "hist_gradient_boosting": {
-      "artifact_path": "/sessions/jolly-vibrant-brahmagupta1943ba/mnt/outputs/Picksel-Workspace/working-project/Picksel/ml/models/hist_gradient_boosting.joblib",
-      "cv_metrics": {
-        "cv_folds": 5,
-        "cv_macro_f1": 0.9071,
-        "cv_overall_accuracy": 0.9542
-      },
-      "val_metrics": {
-        "overall_accuracy": 0.9449,
-        "exact_match_accuracy": 0.744,
-        "macro_f1": 0.9338,
-        "micro_f1": 0.9122,
-        "per_class": {
-          "blur": {
-            "precision": 0.967,
-            "recall": 0.9167,
-            "f1": 0.9412,
-            "accuracy": 0.9469,
-            "support": 96
-          },
-          "off_center": {
-            "precision": 1.0,
-            "recall": 1.0,
-            "f1": 1.0,
-            "accuracy": 1.0,
-            "support": 36
-          },
-          "poor_quality": {
-            "precision": 0.7525,
-            "recall": 0.8444,
-            "f1": 0.7958,
-            "accuracy": 0.8116,
-            "support": 90
-          },
-          "overexposed": {
-            "precision": 1.0,
-            "recall": 0.9375,
-            "f1": 0.9677,
-            "accuracy": 0.9952,
-            "support": 16
-          },
-          "underexposed": {
-            "precision": 0.9529,
-            "recall": 0.9759,
-            "f1": 0.9643,
-            "accuracy": 0.971,
-            "support": 83
-          }
-        }
-      }
-    },
-    "svm_rbf": {
-      "artifact_path": "/sessions/jolly-vibrant-brahmagupta1943ba/mnt/outputs/Picksel-Workspace/working-project/Picksel/ml/models/svm_rbf.joblib",
-      "cv_metrics": {
-        "cv_folds": 5,
-        "cv_macro_f1": 0.7913,
-        "cv_overall_accuracy": 0.9121
-      },
-      "val_metrics": {
-        "overall_accuracy": 0.9024,
-        "exact_match_accuracy": 0.628,
-        "macro_f1": 0.8228,
-        "micro_f1": 0.8419,
-        "per_class": {
-          "blur": {
-            "precision": 0.8485,
-            "recall": 0.875,
-            "f1": 0.8615,
-            "accuracy": 0.8696,
-            "support": 96
-          },
-          "off_center": {
-            "precision": 0.8056,
-            "recall": 0.8056,
-            "f1": 0.8056,
-            "accuracy": 0.9324,
-            "support": 36
-          },
-          "poor_quality": {
-            "precision": 0.7683,
-            "recall": 0.7,
-            "f1": 0.7326,
-            "accuracy": 0.7778,
-            "support": 90
-          },
-          "overexposed": {
-            "precision": 0.75,
-            "recall": 0.75,
-            "f1": 0.75,
-            "accuracy": 0.9614,
-            "support": 16
-          },
-          "underexposed": {
-            "precision": 0.9529,
-            "recall": 0.9759,
-            "f1": 0.9643,
-            "accuracy": 0.971,
-            "support": 83
-          }
-        }
-      }
-    }
+  "dataset": "KonIQ-10k (CC-BY 4.0)",
+  "dataset_doi": "10.18419/DARUS-2435",
+  "n_target_photos": 2000,
+  "train_samples": 1266,
+  "val_samples": 368,
+  "test_samples": 366,
+  "train_ratio": 0.6,
+  "val_ratio": 0.2,
+  "test_ratio": 0.2,
+  "group_split_key": "deep_feature",
+  "models_trained": [
+    "logistic_regression",
+    "random_forest",
+    "hist_gradient_boosting",
+    "svm_rbf",
+    "ensemble"
+  ],
+  "selected_best_model": "ensemble",
+  "best_model_path": "ml/models/best_model.joblib",
+  "browser_weights_path": "ml/models/browser_model_weights.json",
+  "thresholds": {
+    "blur": 0.52,
+    "off_center": 0.50,
+    "poor_quality": 0.50,
+    "overexposed": 0.52,
+    "underexposed": 0.57
   },
-  "optional_mobilenet": null
+  "val_overall_accuracy": 0.9576,
+  "val_macro_f1": 0.9214,
+  "test_overall_accuracy": 0.9667,
+  "test_exact_match": 0.8497,
+  "test_macro_f1": 0.9277,
+  "test_per_class": {
+    "blur":          { "precision": 0.914,  "recall": 0.9884, "f1": 0.9497, "support": 86 },
+    "off_center":    { "precision": 1.0,    "recall": 1.0,    "f1": 1.0,    "support": 7  },
+    "poor_quality":  { "precision": 0.7097, "recall": 0.7674, "f1": 0.7374, "support": 86 },
+    "overexposed":   { "precision": 0.9783, "recall": 0.9375, "f1": 0.9574, "support": 48 },
+    "underexposed":  { "precision": 1.0,    "recall": 0.9884, "f1": 0.9942, "support": 86 }
+  },
+  "note": "Trained via Google Colab (ml/notebooks/picksel_training_ai.ipynb) on KonIQ-10k dataset. EnsembleMultiLabel = soft-voting average of LR + RF + HistGB + SVM with per-label threshold optimisation on val set."
 }

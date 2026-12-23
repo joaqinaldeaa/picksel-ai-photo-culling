@@ -459,13 +459,13 @@ export function ReviewWorkspace({
     <div className="flex flex-col bg-darkroom-canvas text-darkroom-ink lg:h-[calc(100vh-53px)] lg:overflow-hidden">
       {/* Main 3-Pane Studio Shell (Locked Sticky Height on Desktop — Fixes Audit Bug #15!) */}
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[240px_1fr] xl:grid-cols-[240px_1fr_340px]">
-        {/* LEFT RAIL — AI Groups, Aftershoot Smart Filters & Decisions */}
+        {/* LEFT RAIL — AI Groups, Smart Filters & Decisions */}
         <aside className="overflow-y-auto border-b border-darkroom-border bg-darkroom-surface p-4 lg:border-b-0 lg:border-r">
           <div className="space-y-5">
-            {/* Aftershoot Smart Culling Views */}
+            {/* Smart Culling Views */}
             <div>
               <div className="mb-2 font-mono text-[10px] uppercase tracking-[0.12em] text-darkroom-muted">
-                Filter Cerdas Aftershoot
+                Filter Cerdas
               </div>
               <div className="space-y-1">
                 {(
@@ -714,7 +714,7 @@ export function ReviewWorkspace({
               </div>
             </div>
 
-            {/* Aftershoot Action Controls */}
+            {/* Action Controls */}
             <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
               <button
                 type="button"

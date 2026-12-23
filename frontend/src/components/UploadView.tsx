@@ -142,7 +142,7 @@ export function UploadView({
   const [uploadStats, setUploadStats] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Aftershoot-style Pre-Cull Setup
+  // Pre-Cull Setup
   const [shootPreset, setShootPreset] = useState<Exclude<ShootPreset, "custom">>("wedding");
   const [cullingMode, setCullingMode] = useState<CullingMode>("automated");
   const [strictness, setStrictness] = useState<StrictnessLevel>("balanced");
@@ -315,7 +315,7 @@ export function UploadView({
   return (
     <div className="mx-auto max-w-6xl px-6 py-10">
       <div className="grid items-start gap-10 lg:grid-cols-[1.05fr_0.95fr]">
-        {/* Left Editorial Pitch & Aftershoot Pre-Cull Setup */}
+        {/* Left Editorial Pitch & Pre-Cull Setup */}
         <div className="space-y-6">
           <div className="space-y-3">
             <span className="inline-block font-mono text-[11px] uppercase tracking-[0.14em] text-vermilion-600">
@@ -330,7 +330,7 @@ export function UploadView({
             </p>
           </div>
 
-          {/* Aftershoot Pre-Cull Setup Box */}
+          {/* Pre-Cull Setup Box */}
           <div className="space-y-4 rounded-[4px] border border-paper-border bg-paper-card p-5">
             <div className="flex items-center justify-between">
               <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-paper-muted">
