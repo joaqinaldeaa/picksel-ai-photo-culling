@@ -96,11 +96,25 @@ Klasifikasi multi-label biner: 5 tugas klasifikasi biner independen menggunakan 
 *(Lihat Bagian 9 untuk detail fitur dan sumbernya)*
 
 ### 8.4 Model yang Dibandingkan
-1. Rule-Based Baseline (interpretable heuristic)
-2. Logistic Regression (browser deployment)
-3. Random Forest
-4. HistGradientBoosting ← **Model terbaik**
-5. SVM RBF
+1. Rule-Based Baseline (interpretable heuristic — pembanding tanpa learning)
+2. Logistic Regression (linier; bobot diekspor untuk inferensi di browser)
+3. Random Forest (interaksi non-linier, tahan outlier)
+4. HistGradientBoosting (gradient boosting data tabular)
+5. SVM kernel RBF (boundary non-linier halus)
+6. **EnsembleMultiLabel** ← **Model terbaik (96,67% akurasi)** — soft-voting dari model 2–5
+
+### 8.5 Dasar Penetapan Label (Data-Driven, Bukan Opini)
+Setiap label pelatihan diturunkan dari indikator terukur KonIQ-10k berbasis **kuantil populasi 10.073 foto** (reproducible, `seed=42`):
+
+| Label | Aturan Derivasi | Fitur Kunci Model |
+|---|---|---|
+| `blur` | indikator `sharpness` ≤ persentil 12 populasi | Varian Laplacian subjek, Tenengrad, rasio FFT |
+| `off_center` | geometrik: `subject_offset_center ≥ 0,27` | koordinat subjek, deteksi wajah |
+| `poor_quality` | `MOS` penilai manusia ≤ persentil 12, atau `quality_factor` ≤ persentil 60 | noise Immerkaer, blockiness JPEG, entropi histogram |
+| `overexposed` | `brightness` ≥ persentil 92 populasi | % piksel >250, luminansi rata-rata, p95 |
+| `underexposed` | `brightness` ≤ persentil 10 populasi | % piksel <40, luminansi rata-rata, p05 |
+
+Foto tanpa satu pun label aktif otomatis diklasifikasikan **Bagus**. Saat inferensi, keputusan ditampilkan beserta **penjelasan berbahasa Indonesia** yang menyebut nilai fitur persis foto tersebut, dan fotografer dapat menimpa keputusan AI kapan pun.
 
 ---
 

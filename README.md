@@ -6,6 +6,8 @@
 > **AI Algorithm Flow & Technical Spec:** [docs/ai_algorithm_flow.md](docs/ai_algorithm_flow.md)  
 > **System Architecture:** [docs/architecture.md](docs/architecture.md)
 
+> **Navigasi Cepat:** [Training & Model](#training--model-google-colab--koniq-10k) · [Bagaimana AI Memutuskan](#bagaimana-ai-memutuskan-definisi-label--dasar-data) · [Cara Kerja Algoritma](#how-the-ai-algorithm-works-quick-flow) · [Instalasi](#installation) · [Pakai Aplikasi](#using-the-app) · [Retrain](#how-to-retrain-and-evaluate-reproducible-ml-pipeline)
+
 Picksel is a 100% local, **AI-assisted photo culling web application** built for professional photographers to complete first-pass selection faster while reducing decision fatigue and preserving full creative control.
 
 ### Key Pro Culling Capabilities
@@ -26,6 +28,30 @@ Photos without detected issues go into **Bagus**. The photographer always has th
 
 ---
 
+## Bagaimana AI Memutuskan: Definisi Label & Dasar Data
+
+Setiap foto diukur menjadi **24 fitur fisik terukur** (ketajaman, histogram luminansi, posisi subjek, noise, resolusi — lihat tabel lengkap di [docs/ai_algorithm_flow.md](docs/ai_algorithm_flow.md)). Dari 24 fitur itu, model memprediksi probabilitas untuk 5 label, lalu label diaktifkan bila probabilitas melewati **threshold per label** (dioptimasi pada validation set: `blur=0.52`, `poor_quality=0.50`, `overexposed=0.52`, `underexposed=0.57`, `off_center=0.50`). Foto tanpa label aktif otomatis masuk grup **Bagus**.
+
+### Dari mana AI "belajar" mengatakan sebuah foto buruk?
+
+Bukan dari opini. Model dilatih pada **2.000 foto KonIQ-10k** — foto nyata yang masing-masing sudah dinilai **rata-rata 107 penilai manusia** (total ±214.620 penilaian). Label dasar ("foto ini blur/terlalu gelap/terlalu terang") diturunkan secara **terukur dan reproducible**, bukan dikarang:
+
+| Label | Dasar Penetapan (data, bukan opini) | Fitur Kunci yang Dipakai Model |
+|---|---|---|
+| **Blur** | Indikator `sharpness` KonIQ berada di **persentil ≤12 populasi 10.073 foto** (12% paling lembut secara statistik) | Varian Laplacian area subjek, gradien Tenengrad, rasio energi frekuensi tinggi FFT |
+| **Off-center** (`Tidak Center`) | Jarak geometrik subjek dari pusat bingkai: `subject_offset_center ≥ 0.27` | `subject_cx/cy`, `subject_offset_center`, deteksi wajah MediaPipe |
+| **Poor quality** (`Kualitas Buruk`) | Skor kualitas manusia (`MOS`) KonIQ di **persentil ≤12** ATAU indikator komposit `quality_factor` rendah (persentil ≤60) | Noise Immerkaer (1996), artefak blok JPEG 8×8, entropi histogram, resolusi |
+| **Overexposed** | Indikator `brightness` KonIQ di **persentil ≥92 populasi** | % piksel highlight terpotong (>250), rata-rata luminansi, persentil ke-95 |
+| **Underexposed** | Indikator `brightness` KonIQ di **persentil ≤10 populasi** | % piksel gelap (<40), rata-rata luminansi, persentil ke-5 |
+
+**Kenapa threshold berbasis persentil populasi?** Karena KonIQ-10k memuat **1,2 juta+ penilaian manusia** pada populasi beraneka kondisi cahaya dan genre. Persentil memastikan label "blur" benar-benar berarti "lebih lembut dari ±88% foto populasi" — definisi objektif yang sama untuk setiap foto, dapat direproduksi siapa pun dengan `seed=42`.
+
+**Bagaimana model menggeneralisasi ke foto baru?** EnsembleMultiLabel mempelajari pola gabungan fitur-fitur tersebut terhadap label di atas (1.266 foto train), threshold keputusannya dioptimasi pada 368 foto validation, dan akurasi akhirnya diukar pada 366 foto test yang tidak pernah dilihat sama sekali — hasil: **96,67% akurasi**. Setiap prediksi di aplikasi juga menyertakan **penjelasan berbahasa Indonesia** yang menyebut nilai fitur persis foto itu (contoh: *"Varian Laplacian subjek 42 — di bawah ambang ketajaman foto tajam"*), sehingga fotografer bisa menilai sendiri apakah alasannya masuk akal.
+
+Sumber: [KonIQ-10k — IEEE TIP 2020](https://doi.org/10.1109/TIP.2020.2967829) · [Dataset DaRUS](https://darus.uni-stuttgart.de/dataset.xhtml?persistentId=doi:10.18419/DARUS-2435) · [Immerkaer, Fast noise variance estimation (1996)](https://doi.org/10.1006/cviu.1996.0026)
+
+---
+
 ## Training & Model (Google Colab — KonIQ-10k)
 
 Model klasifikasi kualitas foto dilatih sepenuhnya di **Google Colab** pada dataset akademik **KonIQ-10k** (10.073 foto, CC-BY 4.0, DOI `10.18419/DARUS-2435`, IEEE TIP 2020).
@@ -39,7 +65,7 @@ Model klasifikasi kualitas foto dilatih sepenuhnya di **Google Colab** pada data
 1. **Instalasi dependensi** — versi scikit-learn, OpenCV, joblib, dan pandas dipasang konsisten di runtime Colab.
 2. **Unduh metadata KonIQ-10k** dari [DaRUS (DOI 10.18419/DARUS-2435)](https://darus.uni-stuttgart.de/dataset.xhtml?persistentId=doi:10.18419/DARUS-2435) — dua file `.tab` (skor MOS distribusi penilaian manusia dan indikator terukur: brightness, sharpness, contrast, quality_factor, deep_feature) digabung berdasarkan `image_id`.
 3. **Sampling terstratifikasi 2.000 foto** — foto diambil langsung dari arsip ZIP 5,6 GB KonIQ via *HTTP Range requests* dari [mirror HuggingFace (xyliu6/koniq10k-1024x768)](https://huggingface.co/datasets/xyliu6/koniq10k-1024x768) tanpa mengunduh seluruh arsip; stratifikasi label menjamin setiap kategori terwakili.
-4. **Ekstraksi 24 fitur computer vision** per foto — ketajaman (Laplacian, Tenengrad, FFT), eksposur & histogram luminansi, posisi subjek, deteksi wajah, noise Immerkaer, blockiness JPEG, dan resolusi. Label multi-kelas diturunkan dari indikator KonIQ (threshold kuantil populasi) dan dari fitur langsung untuk `off_center`.
+4. **Ekstraksi 24 fitur computer vision** per foto — ketajaman (Laplacian, Tenengrad, FFT), eksposur & histogram luminansi, posisi subjek, deteksi wajah, noise [Immerkaer (1996)](https://doi.org/10.1006/cviu.1996.0026), blockiness JPEG, dan resolusi. Label multi-kelas diturunkan dari indikator KonIQ (threshold kuantil populasi) dan dari fitur langsung untuk `off_center`.
 5. **Pembagian data anti-leakage** — `GroupShuffleSplit` berdasarkan klaster semantik `deep_feature` VGG-16: **train 1.266 / val 368 / test 366**. Foto dengan adegan serupa tidak pernah terbelah antar split.
 6. **Pelatihan & pemilihan model** — empat model dilatih, digabung menjadi ensemble soft-voting, dan threshold keputusan per label dioptimasi pada validation set.
 7. **Evaluasi held-out test & ekspor artefak.**
@@ -149,7 +175,7 @@ picksel/
 │   ├── features.py               # 24 interpretable CV features + histogram + Indonesian reasons
 │   ├── baseline.py               # Explainable rule-based baseline detector
 │   ├── modeling.py               # Shared serializable multi-label wrapper
-│   ├── train.py                  # Trains & cross-validates Baseline, Random Forest, SVM (+ optional MobileNetV2)
+│   ├── train.py                  # Trains & cross-validates LR, RF, HistGB, SVM, Ensemble (+ optional MobileNetV2)
 │   ├── evaluate.py               # Held-out real test evaluation (CSV + PNG charts)
 │   ├── ethics_eval.py            # Subgroup analysis + auto-builds docs/evaluation_for_report.md
 │   ├── notebooks/reproduce_evaluation.ipynb
@@ -240,7 +266,7 @@ Open **`http://localhost:3000`** in your browser.
    - **Keyboard shortcuts**: `K` = Simpan, `R` = Tolak, `←` / `→` = Navigasi, `Space` = Detail / Zoom, `Esc` = Tutup modal.
 4. **Pengaturan Sensitivitas**: Open the sliders panel to tune per-category probability thresholds or switch composition mode (*Center*, *Rule of Thirds*, *Bebas*) and click **Analisis ulang** (instant, no re-upload).
 5. **Seleksi Akhir & Ekspor**: Review Keep vs Reject totals and click **Ekspor Foto Simpan (ZIP + CSV)** to download original kept files plus `kept_photos.csv`.
-6. **Tentang & Etika**: Visit `/ethics` from the top bar for a concise explanation of how the AI works, artistic limitations, and 100% local privacy.
+6. **Tentang & Etika**: Buka [picksel.vercel.app/ethics](https://picksel.vercel.app/ethics) atau klik tombol di top bar — penjelasan cara kerja AI, keterbatasan, dan privasi 100% lokal.
 
 ---
 
@@ -267,7 +293,7 @@ Open **`http://localhost:3000`** in your browser.
    python -m ml.split_dataset --seed 42
    python -m ml.dataset_report
    ```
-5. **Train and compare models** (Baseline, LR, RF, HistGB, SVM, plus soft-voting Ensemble; add `--include-mobilenet` if PyTorch is installed):
+5. **Train and compare models** (Baseline, LR, RF, HistGB, SVM — digabung menjadi soft-voting EnsembleMultiLabel; tambahkan `--include-mobilenet` bila PyTorch terpasang):
    ```powershell
    python -m ml.train --seed 42
    ```

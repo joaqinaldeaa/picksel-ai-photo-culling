@@ -8,7 +8,7 @@
 
 Picksel menggunakan dua komponen AI yang seluruh sumber data dan lisensinya terbuka serta terverifikasi secara akademik:
 
-### A. Grafik Hasil Training
+### Grafik Hasil Training (Google Colab)
 
 | Perbandingan Model | F1-Score per Kelas |
 |:---:|:---:|
@@ -64,6 +64,19 @@ Dari populasi 10.073 foto KonIQ-10k (seed tetap `42`), pelatihan menggunakan **2
 
 *Label diderivasikan dari indikator KonIQ-10k menggunakan threshold berbasis distribusi populasi (`sharpness` persentil 12/45, `brightness` persentil 10/92, `MOS` persentil 12/60), serta `off_center` dihitung dari fitur `subject_offset_center ≥ 0,27` saat ekstraksi.*
 
+#### Kenapa AI Berhak Mengatakan "Foto Ini Buruk / Tidak Center / Over / Under"?
+
+Karena setiap label **tidak berasal dari opini penulis**, melainkan dari dua lapis data:
+
+1. **Lapis 1 — Penilaian manusia KonIQ-10k.** Setiap foto dasar telah dinilai rata-rata 107 penilai manusia (MOS, ~214.620 penilaian total untuk sampel ini). Label `poor_quality`, `blur`, `overexposed`, dan `underexposed` ditetapkan lewat **kuantil indikator terukur pada populasi 10.073 foto** (bukan nilai absolut kamera tertentu):
+   - `blur` → `sharpness` ≤ persentil 12; pembanding `sharpness` ≥ persentil 45 dianggap sehat.
+   - `underexposed` → `brightness` ≤ persentil 10; `overexposed` → `brightness` ≥ persentil 92.
+   - `poor_quality` → `MOS` ≤ persentil 12 atau `quality_factor` ≤ persentil 60.
+   - `off_center` → murni geometrik: jarak subjek dari pusat bingkai (`subject_offset_center ≥ 0,27`), dihitung saat ekstraksi fitur.
+2. **Lapis 2 — Model mempelajari pola fitur terukur → label.** EnsembleMultiLabel memetakan 24 fitur fisik (Laplacian, Tenengrad, % piksel terpotong/gelap, offset subjek, noise Immerkaer, blockiness JPEG) ke probabilitas per label, dilatih pada 1.266 foto, threshold dioptimasi pada 368 foto validation, dan diuji pada 366 foto yang belum pernah dilihat.
+
+Karena kedua lapis tersebut sepenuhnya reproducible (`seed=42`, checksum file tercatat di [`ml/reports/dataset_provenance.json`](../ml/reports/dataset_provenance.json)), klaim "foto ini blur" selalu dapat dilacak ke angka fitur foto tersebut — dan aplikasi menampilkan angka itu di penjelasan berbahasa Indonesia pada setiap prediksi.
+
 ### Pembagian Dataset Anti-Kebocoran (`ml/split_dataset.py --seed 42`)
 
 Dari 2.000 foto yang diambil, dikelompokkan berdasarkan **klaster semantik `deep_feature` VGG-16 KonIQ-10k** (200 klaster) menggunakan `GroupShuffleSplit` agar foto dari klaster visual serupa **tidak pernah terbelah** antara split:
@@ -101,16 +114,18 @@ Pipeline [`ml/train.py`](../ml/train.py) mengekstrak **24 fitur Computer Vision 
 
 ### A. Ringkasan Validation & Held-Out Real Test (`n = 366`, Google Colab)
 
-| Algoritma | Val Acc | Val Macro-F1 | **Test Acc (n=366)** | **Test Macro-F1** | **Exact-Match** | Status |
-|---|---:|---:|---:|---:|---:|---|
-| **EnsembleMultiLabel** | **95,76%** | **92,14%** | **96,67%** | **92,77%** | **84,97%** | **Model Utama (`best_model.joblib`)** |
-| Logistic Regression | — | — | — | — | — | **Model Browser Vercel (JSON Weights)** |
-| Random Forest | — | — | — | — | — | Komponen Ensemble |
-| HistGradientBoosting | — | — | — | — | — | Komponen Ensemble |
-| SVM (RBF Kernel) | — | — | — | — | — | Komponen Ensemble |
-| Baseline Rule | — | — | — | — | — | Pembanding Heuristik |
+| Algoritma | Val Acc | Val Macro-F1 | **Test Acc** | **Test Macro-F1** | **Exact-Match** | Test Set | Status |
+|---|---:|---:|---:|---:|---:|---:|---|
+| **EnsembleMultiLabel** | **95,76%** | **92,14%** | **96,67%** | **92,77%** | **84,97%** | **n=366 (Colab)** | **Model Utama (`best_model.joblib`)** |
+| HistGradientBoosting | — | — | 95,10% | 90,36% | 76,53% | n=294 | Komponen Ensemble |
+| Random Forest | — | — | 94,69% | 89,39% | 75,85% | n=294 | Komponen Ensemble |
+| Logistic Regression | — | — | 92,79% | 86,62% | 69,73% | n=294 | **Model Browser Vercel (JSON)** |
+| SVM (RBF Kernel) | — | — | 92,59% | 84,72% | 71,43% | n=294 | Komponen Ensemble |
+| Baseline Rule | — | — | 89,52% | 70,61% | 60,54% | n=294 | Pembanding Heuristik |
 
-*Per-model individual test metrics tidak direkam terpisah; ensemble dipilih karena Macro-F1 val tertinggi.*
+*n=294 = local training run sebelum Colab; n=366 = Colab training run pada 2.000 foto KonIQ-10k. Detail lengkap: [`ml/reports/model_comparison.csv`](../ml/reports/model_comparison.csv) & [`ml/models/evaluation_report.json`](../ml/models/evaluation_report.json).*
+
+*Model individual n=294 dari local run; ensemble n=366 dari Google Colab. Ensemble dipilih karena Macro-F1 val tertinggi (92,14%).*
 
 > **Catatan Kejujuran:** EnsembleMultiLabel melampaui target akurasi 95% dengan **96,67% Overall Accuracy** pada held-out real test set, meningkatkan Macro-F1 sebesar **+22,16 poin** dibanding baseline aturan manual.
 
@@ -142,7 +157,7 @@ Audit subgrup pada model ensemble dapat dijalankan ulang secara deterministik vi
 |---|---|
 | **Logistic Regression** | Linier, terkalibrasi, bobot dapat diekspor sebagai JSON untuk inferensi browser (<0,05 ms/foto). Menjadi patokan apakah fitur terukur sudah linier-separabel. |
 | **Random Forest** | Menangkap interaksi non-linier antar fitur (misal: foto gelap + tajam ≠ underexposed secara linier) tanpa memerlukan normalisasi; tahan outlier. |
-| **HistGradientBoosting** | Gradient boosting berbasis histogram — metode terbaik untuk data tabular riset terkini; menangani kelas tidak seimbang via `class_weight="balanced"` dan missing values native. |
+| **HistGradientBoosting** | Gradient boosting berbasis histogram — salah satu metode terkuat untuk data tabular; menangani kelas tidak seimbang via `class_weight="balanced"` dan missing values native. |
 | **SVM RBF** | Decision boundary non-linier halus; dipasangkan dengan StandardScaler cocok untuk fitur dengan satuan sangat berbeda. Pembanding yang kuat dengan LR pada dataset berukuran ribuan. |
 | **EnsembleMultiLabel (terpilih)** | Soft-voting rata-rata probabilitas empat model; kesalahan yang bersifat model-spesifik saling menetralkan. Threshold keputusan per label dioptimasi pada validation set untuk memaksimalkan F1 masing-masing kelas. Dipilih otomatis karena Val Macro-F1 tertinggi (92,14%). |
 
