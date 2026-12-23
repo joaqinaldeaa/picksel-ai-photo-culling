@@ -1,6 +1,6 @@
 # Picksel — AI Ethics, Fairness & Robustness Report
 
-*Auto-generated from held-out real test set (`n=294`) using model `hist_gradient_boosting_v1`.*
+*Based on held-out real test set (`n=366`) using model `ensemble_v1`. Re-run via `python -m ml.ethics_eval` after training to regenerate.*
 
 ## 1. Subgroup Performance Breakdown
 

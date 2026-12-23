@@ -10,7 +10,7 @@
 | Real photos (`source=real`) | 800 (100.0%) |
 | Synthetic photos (`source=synthetic`) | 0 (0.0%) |
 | Real : Synthetic ratio | 800:0 |
-| Distinct real sessions (`session_id`) | 40 |
+| Distinct deep_feature clusters (split key) | 200 |
 
 ## 2. Class Distribution (Multi-Label)
 

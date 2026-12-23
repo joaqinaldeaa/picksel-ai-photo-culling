@@ -12,7 +12,7 @@
 
 ## 1. Abstrak
 
-Picksel adalah aplikasi web penyortiran foto (photo culling) berbantuan kecerdasan buatan yang dirancang untuk membantu fotografer profesional melakukan seleksi foto pertama dengan lebih cepat dan lebih akurat. Sistem ini mengklasifikasikan foto ke dalam lima kategori cacat teknis — *blur*, *off-center*, *poor quality*, *overexposed*, dan *underexposed* — menggunakan 24 fitur computer vision yang dapat diinterpretasikan, dilatih pada 800 foto nyata dari dataset KonIQ-10k (CC-BY 4.0, DOI: `10.18419/DARUS-2435`). Model terbaik (HistGradientBoosting) mencapai akurasi **94,83%** dan Macro-F1 **89,60%** pada held-out real test set (n=294). Inferensi berjalan sepenuhnya di browser tanpa mengirimkan foto ke server eksternal, menggunakan bobot Logistic Regression yang diekspor sebagai JSON dan model deteksi wajah MediaPipe Face Landmarker (Apache-2.0) untuk WASM/WebGL. Aplikasi tersedia secara publik di https://picksel.vercel.app.
+Picksel adalah aplikasi web penyortiran foto (photo culling) berbantuan kecerdasan buatan yang dirancang untuk membantu fotografer profesional melakukan seleksi foto pertama dengan lebih cepat dan lebih akurat. Sistem ini mengklasifikasikan foto ke dalam lima kategori cacat teknis — *blur*, *off-center*, *poor quality*, *overexposed*, dan *underexposed* — menggunakan 24 fitur computer vision yang dapat diinterpretasikan, dilatih pada 2.000 foto dari dataset KonIQ-10k (CC-BY 4.0, DOI: `10.18419/DARUS-2435`) via Google Colab. Model terbaik (EnsembleMultiLabel) mencapai akurasi **96,67%** dan Macro-F1 **92,77%** pada held-out real test set (n=366), melampaui target akurasi 95%. Inferensi berjalan sepenuhnya di browser tanpa mengirimkan foto ke server eksternal, menggunakan bobot Logistic Regression yang diekspor sebagai JSON dan model deteksi wajah MediaPipe Face Landmarker (Apache-2.0) untuk WASM/WebGL. Aplikasi tersedia secara publik di https://picksel.vercel.app.
 
 ---
 
@@ -114,9 +114,9 @@ Klasifikasi multi-label biner: 5 tugas klasifikasi biner independen menggunakan 
 | DOI | `10.18419/DARUS-2435` |
 | Lisensi | CC-BY 4.0 |
 | Populasi | 10.073 foto nyata |
-| Sampel digunakan | 800 foto (seed=42) |
-| Metode sampling | Stratified per 40 klaster semantik VGG-16 |
-| Human ratings | 85.806 penilaian (rata-rata 107,3 per foto) |
+| Sampel digunakan | 2.000 foto (seed=42, Google Colab) |
+| Metode sampling | Stratified per klaster semantik `deep_feature` VGG-16 (GroupShuffleSplit) |
+| Human ratings | ~214.620 penilaian (rata-rata 107,3 per foto) |
 | Resolusi | 1024×768 piksel |
 
 **Referensi:** Hosu, V., Lin, H., Szirányi, T., & Saupe, D. (2020). KonIQ-10k: An Ecologically Valid Database for Deep Learning of Blind Image Quality Assessment. *IEEE Transactions on Image Processing*, 29, 4041–4056. DOI: `10.1109/TIP.2020.2967829`
@@ -135,7 +135,7 @@ Klasifikasi multi-label biner: 5 tugas klasifikasi biner independen menggunakan 
 
 ## 11. Evaluasi Model
 
-*(Semua metrik dari held-out real test set n=294, belum pernah dilihat saat training)*
+*(Semua metrik dari held-out real test set n=366, belum pernah dilihat saat training)*
 
 | Model | Test Accuracy | Macro-F1 | Exact Match |
 |---|---|---|---|
@@ -152,7 +152,7 @@ Klasifikasi multi-label biner: 5 tugas klasifikasi biner independen menggunakan 
 
 ## 12. Hasil Eksperimen
 
-**Per-class F1 (HistGradientBoosting, n=294):**
+**Per-class F1 (EnsembleMultiLabel, n=366):**
 
 **Per-class F1 (EnsembleMultiLabel, n=366):**
 
@@ -205,7 +205,7 @@ Target akurasi >95% **tercapai** dengan EnsembleMultiLabel pada 2.000 foto KonIQ
 Picksel berhasil mendemonstrasikan pipeline AI photo culling yang:
 - Terverifikasi secara akademik (dataset publik, checksum, seed tetap, anti-leakage split)
 - Berjalan sepenuhnya lokal tanpa risiko privasi
-- Mencapai 94,83% akurasi dan 89,60% Macro-F1 pada held-out test set
+- Mencapai 96,67% akurasi dan 92,77% Macro-F1 pada held-out test set (n=366)
 - Memberikan transparansi melalui penjelasan per-fitur dalam bahasa Indonesia
 - Mempertahankan kendali penuh fotografer atas setiap keputusan
 

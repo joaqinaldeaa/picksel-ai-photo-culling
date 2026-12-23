@@ -13,7 +13,6 @@
   "image_resolution": "1024x768",
   "total_human_quality_votes_in_subset": 85806,
   "avg_human_votes_per_photo": 107.26,
-  "distinct_sessions": 40,
   "seed": 42,
   "checksums_md5": {
     "koniq10k_scores_and_distributions.tab": {
@@ -65,5 +64,6 @@
       "key_face_crop"
     ],
     "model_card_url": "https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker"
-  }
+  },
+  "distinct_deep_feature_clusters": 200
 }

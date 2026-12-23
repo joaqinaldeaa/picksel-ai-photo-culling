@@ -42,7 +42,7 @@
 
 **[Tampilkan: halaman ethics/about — atau cerita verbal]**
 
-> "Bayangkan seorang fotografer pernikahan yang baru saja selesai sesi pemotretan 800 foto. Dia harus memilah satu per satu — mana yang buram, mana yang terlalu terang, mana yang subjeknya tidak fokus. Proses ini bisa memakan 2–3 jam. Picksel mengotomasi seleksi pertama ini sehingga fotografer dapat berkonsentrasi pada keputusan kreatif, bukan pekerjaan teknis berulang."
+> "Bayangkan seorang fotografer pernikahan yang baru saja selesai sesi pemotretan ratusan foto. Dia harus memilah satu per satu — mana yang buram, mana yang terlalu terang, mana yang subjeknya tidak fokus. Proses ini bisa memakan 2–3 jam. Picksel mengotomasi seleksi pertama ini sehingga fotografer dapat berkonsentrasi pada keputusan kreatif, bukan pekerjaan teknis berulang."
 
 ---
 
@@ -50,7 +50,7 @@
 
 **[Tampilkan: halaman utama / info panel]**
 
-> "Picksel menggunakan 24 fitur computer vision terukur dan model machine learning yang dilatih pada 800 foto nyata dari dataset KonIQ-10k — dataset akademik tervalidasi dari Universitas Konstanz. Semua pemrosesan terjadi sepenuhnya di browser Anda — tidak ada foto yang diunggah ke server mana pun."
+> "Picksel menggunakan 24 fitur computer vision terukur dan model machine learning yang dilatih pada 2.000 foto dari dataset KonIQ-10k (Universitas Konstanz, CC-BY 4.0) menggunakan Google Colab. Semua pemrosesan terjadi sepenuhnya di browser Anda — tidak ada foto yang diunggah ke server mana pun."
 
 ---
 
@@ -154,7 +154,7 @@
 
 **[Tampilkan: ML_TRAINING_AND_DATASET.md atau buka tabel di laporan]**
 
-> "Sekarang saya ingin menunjukkan bahwa angka-angka dalam laporan kami adalah nyata, bukan rekayasa. Model HistGradientBoosting kami dilatih pada 800 foto nyata dari dataset KonIQ-10k dengan 85.806 penilaian manusia. Pada held-out real test set — 294 foto yang tidak pernah dilihat model saat training — kami mencapai akurasi 94.83% dan Macro-F1 89.60%."
+> "Sekarang saya ingin menunjukkan bahwa angka-angka dalam laporan kami adalah nyata, bukan rekayasa. Model EnsembleMultiLabel kami dilatih pada 2.000 foto dari dataset KonIQ-10k dengan lebih dari 214.000 penilaian kualitas manusia. Pada held-out real test set — 366 foto yang tidak pernah dilihat model saat training — kami mencapai akurasi 96,67% dan Macro-F1 92,77%."
 
 > "Kelemahan yang kami akui: kelas 'Kualitas Buruk' memiliki F1 hanya 60% karena kualitas estetik bersifat subjektif dan tidak sepenuhnya dapat direpresentasikan oleh fitur fisik terukur saja."
 

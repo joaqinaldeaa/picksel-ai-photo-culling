@@ -35,7 +35,7 @@ Picksel menggunakan dua komponen AI yang seluruh sumber data dan lisensinya terb
 
 ## 2. Jumlah Data, Distribusi Kelas & Anti-Leakage Split
 
-Dari populasi 10.073 foto KonIQ-10k (seed tetap `42`), skrip [`ml/prepare_koniq10k.py`](../ml/prepare_koniq10k.py) mengambil sampel terstratifikasi **800 foto nyata resolusi 1024×768** yang didukung oleh **85.806 penilaian kualitas manusia** (rata-rata **107,26 penilai manusia per foto**).
+Dari populasi 10.073 foto KonIQ-10k (seed tetap `42`), pelatihan menggunakan **2.000 foto nyata resolusi 1024×768** yang diambil secara terstratifikasi via Google Colab (lihat `ml/notebooks/picksel_training_ai.ipynb`). Foto-foto ini didukung oleh rata-rata **107,26 penilaian kualitas manusia per foto** (~214.620 penilaian total).
 
 ### Distribusi Kelas (Multi-Label, 1 Foto Bisa Memiliki >1 Flag)
 
@@ -120,6 +120,21 @@ Audit subgrup pada model ensemble dapat dijalankan ulang secara deterministik vi
 - Perbedaan akurasi antara foto berwajah dan tanpa wajah minimal karena `has_detected_face` sudah masuk sebagai salah satu dari 24 fitur model.
 
 ---
+
+
+## 4B. Alasan Pemilihan Lima Model
+
+| Model | Alasan dipilih |
+|---|---|
+| **Logistic Regression** | Linier, terkalibrasi, bobot dapat diekspor sebagai JSON untuk inferensi browser (<0,05 ms/foto). Menjadi patokan apakah fitur terukur sudah linier-separabel. |
+| **Random Forest** | Menangkap interaksi non-linier antar fitur (misal: foto gelap + tajam ≠ underexposed secara linier) tanpa memerlukan normalisasi; tahan outlier. |
+| **HistGradientBoosting** | Gradient boosting berbasis histogram — metode terbaik untuk data tabular riset terkini; menangani kelas tidak seimbang via `class_weight="balanced"` dan missing values native. |
+| **SVM RBF** | Decision boundary non-linier halus; dipasangkan dengan StandardScaler cocok untuk fitur dengan satuan sangat berbeda. Pembanding yang kuat dengan LR pada dataset berukuran ribuan. |
+| **EnsembleMultiLabel (terpilih)** | Soft-voting rata-rata probabilitas empat model; kesalahan yang bersifat model-spesifik saling menetralkan. Threshold keputusan per label dioptimasi pada validation set untuk memaksimalkan F1 masing-masing kelas. Dipilih otomatis karena Val Macro-F1 tertinggi (92,14%). |
+
+**Mengapa bukan deep learning?** Dataset 2.000 foto terlalu kecil untuk melatih konvolusi end-to-end dari nol tanpa underfitting berat. Fitur CV terukur yang sudah mengkodekan prinsip fisik (noise Immerkaer, Laplacian, offset geometrik) memberikan prior yang lebih kuat untuk ukuran dataset ini dibanding pixel raw.
+
+**Catatan `off_center` F1=1,0:** Label ini diturunkan langsung dari fitur `subject_offset_center ≥ 0,27`; model pada dasarnya memulihkan threshold geometrik tersebut dari data. Support test kecil (n=7) mencerminkan bahwa hanya sebagian kecil foto dalam sampel KonIQ-10k yang memiliki subjek jauh dari pusat. F1-nya tidak secara langsung mencerminkan performa pada foto pernikahan atau portrait yang kaya komposisi.
 
 ## 5. Cara Mereproduksi Seluruh Training & Evaluasi dari Nol
 

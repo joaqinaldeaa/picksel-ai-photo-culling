@@ -26,6 +26,66 @@ Photos without detected issues go into **Bagus**. The photographer always has th
 
 ---
 
+## Training & Model (Google Colab — KonIQ-10k)
+
+Model klasifikasi kualitas foto dilatih sepenuhnya di **Google Colab** pada dataset akademik **KonIQ-10k** (10.073 foto, CC-BY 4.0, DOI `10.18419/DARUS-2435`, IEEE TIP 2020).
+
+**Notebook pelatihan:**
+- File di repo: [`ml/notebooks/picksel_training_ai.ipynb`](ml/notebooks/picksel_training_ai.ipynb)
+- Jalankan langsung di Colab: https://colab.research.google.com/drive/1gU0M14BKCa32i4gb3gxrR1BZW8_O1IEV?usp=sharing
+
+**Alur notebook (Bagian 1–7):**
+
+1. **Instalasi dependensi** — versi scikit-learn, OpenCV, joblib, dan pandas dipasang konsisten di runtime Colab.
+2. **Unduh metadata KonIQ-10k** — dua file `.tab` (skor MOS distribusi penilaian manusia dan indikator terukur: brightness, sharpness, contrast, quality_factor, deep_feature) diunduh dari mirror resmi, lalu digabung berdasarkan `image_id`.
+3. **Sampling terstratifikasi 2.000 foto** — foto diambil langsung dari arsip ZIP 5,6 GB KonIQ via *HTTP Range requests* (tanpa mengunduh seluruh arsip), dengan stratifikasi label agar setiap kategori terwakili.
+4. **Ekstraksi 24 fitur computer vision** per foto — ketajaman (Laplacian, Tenengrad, FFT), eksposur & histogram luminansi, posisi subjek, deteksi wajah, noise Immerkaer, blockiness JPEG, dan resolusi. Label multi-kelas diturunkan dari indikator KonIQ (threshold kuantil populasi) dan dari fitur langsung untuk `off_center`.
+5. **Pembagian data anti-leakage** — `GroupShuffleSplit` berdasarkan klaster semantik `deep_feature` VGG-16: **train 1.266 / val 368 / test 366**. Foto dengan adegan serupa tidak pernah terbelah antar split.
+6. **Pelatihan & pemilihan model** — empat model dilatih, digabung menjadi ensemble soft-voting, dan threshold keputusan per label dioptimasi pada validation set.
+7. **Evaluasi held-out test & ekspor artefak.**
+
+**Artefak model hasil notebook:**
+
+| Artefak | Lokasi di repo | Kegunaan |
+|---|---|---|
+| `picksel_model.pkl` (±12 MB) | disalin ke `ml/models/best_model.joblib` (di-gitignore karena biner) | Model utama untuk backend FastAPI |
+| `browser_model_weights.json` | `ml/models/browser_model_weights.json` + `frontend/src/lib/engine/trainedModelWeights.json` | Bobot Logistic Regression untuk inferensi in-browser |
+| `model_metadata.json` | `ml/models/model_metadata.json` | Versi model, threshold per label, metrik |
+| `evaluation_report.json` | `ml/models/evaluation_report.json` | Metrik lengkap test set per kelas |
+| `feature_schema.json` | `ml/models/feature_schema.json` | Definisi 24 fitur |
+| `training_config.json` | `ml/models/training_config.json` | Konfigurasi pelatihan (seed, rasio split) |
+
+*File biner model (`.pkl`/`.joblib`) sengaja tidak di-commit agar repo tetap ringan; keduanya direproduksi dengan menjalankan notebook Colab di atas.*
+
+**Hasil evaluasi (held-out test set, n=366, seed=42):**
+
+| Metrik | Nilai |
+|---|---|
+| Overall Accuracy | **96,67%** |
+| Macro-F1 | **92,77%** |
+| Exact Match Accuracy | 84,97% |
+| Gap train–test | 1,67 poin (tanpa indikasi overfitting) |
+
+| Kelas | F1 | Catatan |
+|---|---|---|
+| `underexposed` | 0,9942 | — |
+| `off_center` | 1,0000 | Support test kecil (7) karena label turunan fitur geometrik langsung |
+| `overexposed` | 0,9574 | — |
+| `blur` | 0,9497 | — |
+| `poor_quality` | 0,7374 | Kelas tersulit: kualitas estetik KonIQ bersifat subjektif |
+
+**Model yang dibandingkan dan alasannya:**
+
+1. **Logistic Regression (L2, class_weight balanced)** — baseline linier yang terkalibrasi baik pada 24 fitur terukur; inferensinya cukup cepat untuk diekspor sebagai bobot JSON dan dijalankan di browser (<0,05 ms/foto).
+2. **Random Forest (220 pohon)** — menangkap interaksi fitur non-linier dan tahan terhadap outlier serta skala fitur yang berbeda-beda tanpa perlu normalisasi ketat.
+3. **HistGradientBoosting (max_iter=180)** — gradient boosting berbasis histogram, metode state-of-the-art untuk data tabular berukuran ribuan sampel, efisien menangani missing values dan kelas tidak seimbang.
+4. **SVM kernel RBF** — pembanding non-linier dengan decision boundary halus; dengan StandardScaler, cocok untuk fitur dengan satuan berbeda (luminansi 0–255 vs offset 0–1).
+5. **EnsembleMultiLabel (terpilih)** — rata-rata soft-voting probabilitas keempat model. Dipilih otomatis karena Macro-F1 validation tertinggi (92,14%) dan paling stabil: kesalahan yang bersifat model-spesifik saling menetralkan saat probabilitas dirata-rata, sementara threshold per label yang dioptimasi pada validation set menaikkan F1 kelas minoritas.
+
+Rincian lengkap (provenance dataset, distribusi kelas, metrik per model, audit bias): [docs/ML_TRAINING_AND_DATASET.md](docs/ML_TRAINING_AND_DATASET.md).
+
+---
+
 ## How the AI Algorithm Works (Quick Flow)
 
 For the full mathematical specification, feature table (all 24 CV features), model comparison details, and anti-leakage split rules, see **[docs/ai_algorithm_flow.md](docs/ai_algorithm_flow.md)**.

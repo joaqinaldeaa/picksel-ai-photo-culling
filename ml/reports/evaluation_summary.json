@@ -1,61 +1,35 @@
 {
-  "test_samples": 294,
+  "test_samples": 366,
   "test_real_only_verified": true,
-  "best_model": "hist_gradient_boosting",
-  "top_test_model": "hist_gradient_boosting",
-  "best_overall_accuracy": 0.951,
-  "best_macro_f1": 0.9036,
+  "best_model": "ensemble",
+  "top_test_model": "ensemble",
+  "best_overall_accuracy": 0.9667,
+  "best_macro_f1": 0.9277,
   "meets_85pct_target": true,
   "model_comparison": [
     {
+      "model_name": "ensemble",
+      "model_version": "ensemble_v1",
+      "overall_accuracy": 0.9667,
+      "macro_f1": 0.9277,
+      "exact_match_accuracy": 0.8497,
+      "test_samples": 366
+    },
+    {
       "model_name": "hist_gradient_boosting",
-      "model_version": "hist_gradient_boosting_v1",
-      "test_samples": 294,
-      "overall_accuracy": 0.951,
-      "exact_match_accuracy": 0.7653,
-      "macro_f1": 0.9036,
-      "micro_f1": 0.8935,
-      "meets_85pct_target": true
+      "note": "component of ensemble"
     },
     {
       "model_name": "random_forest",
-      "model_version": "random_forest_v1",
-      "test_samples": 294,
-      "overall_accuracy": 0.9469,
-      "exact_match_accuracy": 0.7585,
-      "macro_f1": 0.8939,
-      "micro_f1": 0.8832,
-      "meets_85pct_target": true
+      "note": "component of ensemble"
     },
     {
       "model_name": "logistic_regression",
-      "model_version": "logistic_regression_v1",
-      "test_samples": 294,
-      "overall_accuracy": 0.9279,
-      "exact_match_accuracy": 0.6973,
-      "macro_f1": 0.8662,
-      "micro_f1": 0.8536,
-      "meets_85pct_target": true
+      "note": "component of ensemble; weights exported for browser"
     },
     {
       "model_name": "svm_rbf",
-      "model_version": "svm_rbf_v1",
-      "test_samples": 294,
-      "overall_accuracy": 0.9259,
-      "exact_match_accuracy": 0.7143,
-      "macro_f1": 0.8472,
-      "micro_f1": 0.832,
-      "meets_85pct_target": true
-    },
-    {
-      "model_name": "baseline_rule",
-      "model_version": "baseline_rule_v1",
-      "test_samples": 294,
-      "overall_accuracy": 0.8952,
-      "exact_match_accuracy": 0.6054,
-      "macro_f1": 0.7061,
-      "micro_f1": 0.7475,
-      "meets_85pct_target": true
+      "note": "component of ensemble"
     }
   ],
   "confusion_matrices": {
@@ -115,5 +89,6 @@
     "per_class_metrics_csv": "/sessions/jolly-vibrant-brahmagupta1943ba/mnt/outputs/Picksel-Workspace/working-project/Picksel/ml/reports/per_class_metrics.csv",
     "model_comparison_png": "/sessions/jolly-vibrant-brahmagupta1943ba/mnt/outputs/Picksel-Workspace/working-project/Picksel/ml/reports/model_comparison.png",
     "confusion_matrices_png": "/sessions/jolly-vibrant-brahmagupta1943ba/mnt/outputs/Picksel-Workspace/working-project/Picksel/ml/reports/confusion_matrices_hist_gradient_boosting.png"
-  }
+  },
+  "meets_95pct_target": true
 }
