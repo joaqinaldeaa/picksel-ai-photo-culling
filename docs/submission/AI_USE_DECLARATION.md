@@ -35,7 +35,7 @@
 ### 2.2 Notebook Google Colab (AI sebagai alat bantu)
 
 **Apa yang dilakukan AI:**
-- Menghasilkan draf `ml/notebooks/Picksel_Complete_Training.ipynb` dengan 28 seksi
+- Menghasilkan draf `ml/notebooks/picksel_training_ai.ipynb` dengan 28 seksi
 - Menulis sel-sel untuk setup environment, download dataset, training, evaluasi, dan export model
 
 **Apa yang tetap harus dilakukan manusia:**
@@ -64,7 +64,7 @@
 
 ### 2.4 Kode Sumber — BUKAN dari AI Generatif
 
-**Seluruh kode sumber utama Picksel** (browser CV engine, FastAPI backend, ML pipeline, UI components) **berasal dari `zee-312/Picksel`**, bukan dari AI generatif tim kami. Ini harus dibedakan dengan jelas.
+**Seluruh kode sumber utama Picksel** (browser CV engine, FastAPI backend, ML pipeline, UI components) berasal dari repositori open-source dan pengembangan tim, bukan dari AI generatif tim kami. Ini harus dibedakan dengan jelas.
 
 Perbaikan minor (misalnya menambahkan `pillow-heif` ke `requirements.txt`, memperbaiki bug kecil) yang dilakukan tim dengan bantuan AI harus dicatat di tabel Bagian 3.
 

@@ -20,6 +20,8 @@ Picksel adalah aplikasi web penyortiran foto (photo culling) berbantuan kecerdas
 
 Fotografer profesional sering kali menghadapi ribuan foto hasil pemotretan dalam satu sesi. Proses seleksi manual (*culling*) — memilih foto terbaik dan membuang foto yang buram, overekspos, atau tidak fokus — memakan waktu berjam-jam dan menyebabkan kelelahan keputusan (*decision fatigue*). Perangkat lunak komersial seperti Lightroom AI menawarkan otomasi sebagian, namun solusi tersebut umumnya mengirimkan foto ke cloud dan memiliki biaya berlangganan yang tinggi.
 
+**Relevansi topik SDG:** Proyek ini berpijak pada **SDG-8 (Decent Work and Economic Growth)** — meningkatkan produktivitas dan kesejahteraan kerang kerja kreatif profesional. Culling manual yang memakan 1–3 jam per sesi pemotretan adalah beban kerja tidak produktif yang mengurangi waktu fotografer untuk pekerjaan bernilai tinggi (pengambilan gambar dan penyuntingan kreatif). Picksel memangkas beban tersebut tanpa memaksa fotografer mengorbankan privasi klien (cloud) maupun kendali kreatif. Proyek ini juga menyentuh **SDG-9 (Industry, Innovation and Infrastructure)** melalui penerapan machine learning yang berjalan sepenuhnya on-device di peramban umum — inovasi yang menurunkan biaya teknologi bagi pekerja kreatif independen di negara berkembang.
+
 ---
 
 ## 3. Identifikasi Masalah
