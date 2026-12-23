@@ -37,8 +37,8 @@ Model klasifikasi kualitas foto dilatih sepenuhnya di **Google Colab** pada data
 **Alur notebook (Bagian 1–7):**
 
 1. **Instalasi dependensi** — versi scikit-learn, OpenCV, joblib, dan pandas dipasang konsisten di runtime Colab.
-2. **Unduh metadata KonIQ-10k** — dua file `.tab` (skor MOS distribusi penilaian manusia dan indikator terukur: brightness, sharpness, contrast, quality_factor, deep_feature) diunduh dari mirror resmi, lalu digabung berdasarkan `image_id`.
-3. **Sampling terstratifikasi 2.000 foto** — foto diambil langsung dari arsip ZIP 5,6 GB KonIQ via *HTTP Range requests* (tanpa mengunduh seluruh arsip), dengan stratifikasi label agar setiap kategori terwakili.
+2. **Unduh metadata KonIQ-10k** dari [DaRUS (DOI 10.18419/DARUS-2435)](https://darus.uni-stuttgart.de/dataset.xhtml?persistentId=doi:10.18419/DARUS-2435) — dua file `.tab` (skor MOS distribusi penilaian manusia dan indikator terukur: brightness, sharpness, contrast, quality_factor, deep_feature) digabung berdasarkan `image_id`.
+3. **Sampling terstratifikasi 2.000 foto** — foto diambil langsung dari arsip ZIP 5,6 GB KonIQ via *HTTP Range requests* dari [mirror HuggingFace (xyliu6/koniq10k-1024x768)](https://huggingface.co/datasets/xyliu6/koniq10k-1024x768) tanpa mengunduh seluruh arsip; stratifikasi label menjamin setiap kategori terwakili.
 4. **Ekstraksi 24 fitur computer vision** per foto — ketajaman (Laplacian, Tenengrad, FFT), eksposur & histogram luminansi, posisi subjek, deteksi wajah, noise Immerkaer, blockiness JPEG, dan resolusi. Label multi-kelas diturunkan dari indikator KonIQ (threshold kuantil populasi) dan dari fitur langsung untuk `off_center`.
 5. **Pembagian data anti-leakage** — `GroupShuffleSplit` berdasarkan klaster semantik `deep_feature` VGG-16: **train 1.266 / val 368 / test 366**. Foto dengan adegan serupa tidak pernah terbelah antar split.
 6. **Pelatihan & pemilihan model** — empat model dilatih, digabung menjadi ensemble soft-voting, dan threshold keputusan per label dioptimasi pada validation set.
@@ -54,6 +54,7 @@ Model klasifikasi kualitas foto dilatih sepenuhnya di **Google Colab** pada data
 | `evaluation_report.json` | `ml/models/evaluation_report.json` | Metrik lengkap test set per kelas |
 | `feature_schema.json` | `ml/models/feature_schema.json` | Definisi 24 fitur |
 | `training_config.json` | `ml/models/training_config.json` | Konfigurasi pelatihan (seed, rasio split) |
+| `labels.csv` (sample 2.000 foto) | `ml/data/labels.csv` | Metadata lengkap per foto: filepath, 5 label kelas, MOS, sharpness, brightness, deep_feature cluster (dari [KonIQ-10k DaRUS](https://darus.uni-stuttgart.de/dataset.xhtml?persistentId=doi:10.18419/DARUS-2435)) |
 
 *File biner model (`.pkl`/`.joblib`) sengaja tidak di-commit agar repo tetap ringan; keduanya direproduksi dengan menjalankan notebook Colab di atas.*
 
@@ -82,6 +83,12 @@ Model klasifikasi kualitas foto dilatih sepenuhnya di **Google Colab** pada data
 4. **SVM kernel RBF** — pembanding non-linier dengan decision boundary halus; dengan StandardScaler, cocok untuk fitur dengan satuan berbeda (luminansi 0–255 vs offset 0–1).
 5. **EnsembleMultiLabel (terpilih)** — rata-rata soft-voting probabilitas keempat model. Dipilih otomatis karena Macro-F1 validation tertinggi (92,14%) dan paling stabil: kesalahan yang bersifat model-spesifik saling menetralkan saat probabilitas dirata-rata, sementara threshold per label yang dioptimasi pada validation set menaikkan F1 kelas minoritas.
 
+**Grafik hasil training:**
+
+| Model Comparison | Per-Class F1 | Dataset Split & Label Distribution |
+|:---:|:---:|:---:|
+| ![Model Comparison](docs/assets/model_comparison_accuracy.png) | ![Per-Class F1](docs/assets/per_class_f1_ensemble.png) | ![Dataset Split](docs/assets/dataset_split_and_labels.png) |
+
 Rincian lengkap (provenance dataset, distribusi kelas, metrik per model, audit bias): [docs/ML_TRAINING_AND_DATASET.md](docs/ML_TRAINING_AND_DATASET.md).
 
 ---
@@ -95,7 +102,7 @@ flowchart LR
     A["Photo Batch\n(JPG / PNG / WebP / HEIC)"] --> B["Safe Decode + EXIF\n+ <=480px Thumbnail"]
     B --> C["Subject Detection\n(Haar Face -> Saliency)"]
     C --> D["24 CV Features\n+ 64-Bin Histogram"]
-    D --> E["Multi-Label Scoring\n(RF / SVM / Rule Baseline)"]
+    D --> E["Multi-Label Scoring\n(LR JSON weights + Ensemble joblib)"]
     E --> F["Thresholds + Mode\n(Center / 1/3 / Bebas)"]
     F --> G["Flags + Primary Group\n+ Indonesian Explanation"]
     G --> H["Photographer Override\n(Keep / Reject / Move)\nAlways Wins"]
@@ -131,7 +138,7 @@ picksel/
 │   ├── storage/                  # Local originals, thumbnails, picksel.db (gitignored)
 │   └── tests/
 │       ├── test_api.py           # End-to-end FastAPI test suite
-│       └── benchmark_500.py      # 500-photo batch & 12MP latency benchmark
+│       └── benchmark_500.py      # Web-app throughput benchmark (500-photo batch, 12MP latency)
 ├── ml/                           # End-to-end reproducible ML pipeline
 │   ├── config.py                 # Fixed seed (42), labels, Indonesian UI map, paths
 │   ├── image_io.py               # Safe JPG/PNG/HEIC loader, EXIF transpose, atomic CSV I/O
@@ -280,7 +287,7 @@ Open **`http://localhost:3000`** in your browser.
 
 ---
 
-## Running Tests & 500-Photo Benchmark
+## Running Tests & Performance Benchmark
 
 From `picksel/` with `.venv` active:
 
@@ -288,7 +295,7 @@ From `picksel/` with `.venv` active:
 # All ML + Backend automated tests
 pytest -v
 
-# 500-photo multiprocessing & 12MP latency benchmark
+# Batch throughput benchmark: 500 synthetic photos via the multiprocessing pipeline
 python -m backend.tests.benchmark_500
 
 # Frontend TypeScript check & production build
@@ -296,3 +303,5 @@ cd frontend
 npm run typecheck
 npm run build
 ```
+
+> **Catatan:** `benchmark_500.py` mengukur **performa aplikasi web** (throughput analisis, re-scoring instan, latensi query) menggunakan batch sintetis 500 foto. Angka 500 ini tidak ada kaitannya dengan jumlah foto training (2.000 foto KonIQ-10k). Hasil benchmark performa tersimpan di konsol saat dijalankan; metrik kualitas model ML tersimpan di [`ml/models/evaluation_report.json`](ml/models/evaluation_report.json).

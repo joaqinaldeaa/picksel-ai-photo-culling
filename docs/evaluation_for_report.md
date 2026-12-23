@@ -13,7 +13,7 @@
 | Metric | Value |
 |---|---|
 | Total training photos (Colab) | 2.000 |
-| Dataset source | KonIQ-10k CC-BY 4.0 |
+| Dataset source | [KonIQ-10k CC-BY 4.0](https://darus.uni-stuttgart.de/dataset.xhtml?persistentId=doi:10.18419/DARUS-2435) — DOI `10.18419/DARUS-2435` |
 | Val samples | 368 |
 | Test samples | 366 |
 | Split key | `deep_feature` cluster (GroupShuffleSplit) |

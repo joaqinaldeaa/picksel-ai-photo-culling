@@ -12,7 +12,7 @@
 
 ## 1. Abstrak
 
-Picksel adalah aplikasi web penyortiran foto (photo culling) berbantuan kecerdasan buatan yang dirancang untuk membantu fotografer profesional melakukan seleksi foto pertama dengan lebih cepat dan lebih akurat. Sistem ini mengklasifikasikan foto ke dalam lima kategori cacat teknis — *blur*, *off-center*, *poor quality*, *overexposed*, dan *underexposed* — menggunakan 24 fitur computer vision yang dapat diinterpretasikan, dilatih pada 2.000 foto dari dataset KonIQ-10k (CC-BY 4.0, DOI: `10.18419/DARUS-2435`) via Google Colab. Model terbaik (EnsembleMultiLabel) mencapai akurasi **96,67%** dan Macro-F1 **92,77%** pada held-out real test set (n=366), melampaui target akurasi 95%. Inferensi berjalan sepenuhnya di browser tanpa mengirimkan foto ke server eksternal, menggunakan bobot Logistic Regression yang diekspor sebagai JSON dan model deteksi wajah MediaPipe Face Landmarker (Apache-2.0) untuk WASM/WebGL. Aplikasi tersedia secara publik di https://picksel.vercel.app.
+Picksel adalah aplikasi web penyortiran foto (photo culling) berbantuan kecerdasan buatan yang dirancang untuk membantu fotografer profesional melakukan seleksi foto pertama dengan lebih cepat dan lebih akurat. Sistem ini mengklasifikasikan foto ke dalam lima kategori cacat teknis — *blur*, *off-center*, *poor quality*, *overexposed*, dan *underexposed* — menggunakan 24 fitur computer vision yang dapat diinterpretasikan, dilatih pada 2.000 foto dari dataset [KonIQ-10k](https://darus.uni-stuttgart.de/dataset.xhtml?persistentId=doi:10.18419/DARUS-2435) (CC-BY 4.0, DOI: `10.18419/DARUS-2435`) via Google Colab. Model terbaik (EnsembleMultiLabel) mencapai akurasi **96,67%** dan Macro-F1 **92,77%** pada held-out real test set (n=366), melampaui target akurasi 95%. Inferensi berjalan sepenuhnya di browser tanpa mengirimkan foto ke server eksternal, menggunakan bobot Logistic Regression yang diekspor sebagai JSON dan model deteksi wajah MediaPipe Face Landmarker (Apache-2.0) untuk WASM/WebGL. Aplikasi tersedia secara publik di https://picksel.vercel.app.
 
 ---
 
@@ -108,6 +108,11 @@ Klasifikasi multi-label biner: 5 tugas klasifikasi biner independen menggunakan 
 
 **KonIQ-10k** (Konstanz Image Quality 10k Database)
 
+**Sumber dataset:**
+- Repositori resmi: [DaRUS — Universitas Stuttgart](https://darus.uni-stuttgart.de/dataset.xhtml?persistentId=doi:10.18419/DARUS-2435) (DOI: `10.18419/DARUS-2435`)
+- Publikasi: [IEEE TIP 2020 — DOI 10.1109/TIP.2020.2967829](https://doi.org/10.1109/TIP.2020.2967829)
+- Sample metadata 2.000 foto yang digunakan: [`ml/data/labels.csv`](../../ml/data/labels.csv) (kolom: filepath, blur, off_center, poor_quality, overexposed, underexposed, MOS, sharpness, brightness, deep_feature cluster)
+
 | Properti | Nilai |
 |---|---|
 | Sumber | DaRUS Universitas Stuttgart |
@@ -137,16 +142,16 @@ Klasifikasi multi-label biner: 5 tugas klasifikasi biner independen menggunakan 
 
 *(Semua metrik dari held-out real test set n=366, belum pernah dilihat saat training)*
 
-| Model | Test Accuracy | Macro-F1 | Exact Match |
-|---|---|---|---|
-| **EnsembleMultiLabel** | **96,67%** | **92,77%** | **84,97%** |
-| HistGradientBoosting | — | — | — |
-| Random Forest | — | — | — |
-| Logistic Regression | — | — | — |
-| SVM RBF | — | — | — |
-| Rule Baseline | — | — | — |
+| Model | Test Acc | Macro-F1 | Exact Match | Test Set |
+|---|---|---|---|---|
+| **EnsembleMultiLabel (Colab)** | **96,67%** | **92,77%** | **84,97%** | **n=366** |
+| HistGradientBoosting | 95,10% | 90,36% | 76,53% | n=294 |
+| Random Forest | 94,69% | 89,39% | 75,85% | n=294 |
+| Logistic Regression | 92,79% | 86,62% | 69,73% | n=294 |
+| SVM (RBF) | 92,59% | 84,72% | 71,43% | n=294 |
+| Rule Baseline | 89,52% | 70,61% | 60,54% | n=294 |
 
-*Per-model test metrics: lihat `ml/models/training_summary.json`. Ensemble terpilih otomatis sebagai model terbaik berdasarkan Macro-F1 pada validation set.*
+*Ensemble dilatih via Google Colab (n=366 test). Model individual dijalankan pada lokal training run (n=294 test). Detail: [`ml/reports/model_comparison.csv`](../../ml/reports/model_comparison.csv) dan [`ml/models/evaluation_report.json`](../../ml/models/evaluation_report.json).*
 
 ---
 
@@ -163,6 +168,16 @@ Klasifikasi multi-label biner: 5 tugas klasifikasi biner independen menggunakan 
 | poor_quality | 70,97% | 76,74% | **73,74%** |
 | overexposed | 97,83% | 93,75% | **95,74%** |
 | underexposed | 100,00% | 98,84% | **99,42%** |
+
+**Grafik Hasil Evaluasi:**
+
+| Perbandingan Model | F1-Score per Kelas |
+|:---:|:---:|
+| ![](../assets/model_comparison_accuracy.png) | ![](../assets/per_class_f1_ensemble.png) |
+
+| Distribusi Data Training & Label (2.000 foto KonIQ-10k) |
+|:---:|
+| ![](../assets/dataset_split_and_labels.png) |
 
 **Kelemahan yang diakui:** Kelas `poor_quality` memiliki F1 terendah (73,74%) karena kualitas estetik pada KonIQ-10k bersifat subjektif dan tidak sepenuhnya dapat direpresentasikan oleh 24 fitur fisik terukur saja.
 

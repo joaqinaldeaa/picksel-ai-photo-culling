@@ -13,23 +13,53 @@
       "overall_accuracy": 0.9667,
       "macro_f1": 0.9277,
       "exact_match_accuracy": 0.8497,
-      "test_samples": 366
+      "test_samples": 366,
+      "training_source": "Google Colab (ml/notebooks/picksel_training_ai.ipynb)"
     },
     {
       "model_name": "hist_gradient_boosting",
-      "note": "component of ensemble"
+      "model_version": "hist_gradient_boosting_v1",
+      "overall_accuracy": 0.951,
+      "macro_f1": 0.9036,
+      "exact_match_accuracy": 0.7653,
+      "test_samples": 294,
+      "note": "component of ensemble; metrics from local training run"
     },
     {
       "model_name": "random_forest",
-      "note": "component of ensemble"
+      "model_version": "random_forest_v1",
+      "overall_accuracy": 0.9469,
+      "macro_f1": 0.8939,
+      "exact_match_accuracy": 0.7585,
+      "test_samples": 294,
+      "note": "component of ensemble; metrics from local training run"
     },
     {
       "model_name": "logistic_regression",
-      "note": "component of ensemble; weights exported for browser"
+      "model_version": "logistic_regression_v1",
+      "overall_accuracy": 0.9279,
+      "macro_f1": 0.8662,
+      "exact_match_accuracy": 0.6973,
+      "test_samples": 294,
+      "note": "component of ensemble; weights exported for browser engine"
     },
     {
       "model_name": "svm_rbf",
-      "note": "component of ensemble"
+      "model_version": "svm_rbf_v1",
+      "overall_accuracy": 0.9259,
+      "macro_f1": 0.8472,
+      "exact_match_accuracy": 0.7143,
+      "test_samples": 294,
+      "note": "component of ensemble; metrics from local training run"
+    },
+    {
+      "model_name": "baseline_rule",
+      "model_version": "baseline_rule_v1",
+      "overall_accuracy": 0.8952,
+      "macro_f1": 0.7061,
+      "exact_match_accuracy": 0.6054,
+      "test_samples": 294,
+      "note": "explainable rule-based baseline (no ML)"
     }
   ],
   "confusion_matrices": {

@@ -8,8 +8,22 @@
 
 Picksel menggunakan dua komponen AI yang seluruh sumber data dan lisensinya terbuka serta terverifikasi secara akademik:
 
+### A. Grafik Hasil Training
+
+| Perbandingan Model | F1-Score per Kelas |
+|:---:|:---:|
+| ![Model Comparison](assets/model_comparison_accuracy.png) | ![Per-Class F1](assets/per_class_f1_ensemble.png) |
+
+| Distribusi Split Data & Label |
+|:---:|
+| ![Dataset Split](assets/dataset_split_and_labels.png) |
+
+---
+
 ### A. Dataset Pelatihan Multi-Label Kualitas & Teknis Foto — **KonIQ-10k**
 - **Nama Resmi:** KonIQ-10k (*Konstanz Image Quality 10k Database*, 1024×768)
+- **Dataset Resmi:** [DaRUS Universitas Stuttgart](https://darus.uni-stuttgart.de/dataset.xhtml?persistentId=doi:10.18419/DARUS-2435) — DOI `10.18419/DARUS-2435`
+- **Sample 2.000 foto yang digunakan:** [`ml/data/labels.csv`](../ml/data/labels.csv) — metadata lengkap per foto (filepath, MOS, sharpness, brightness, label 5 kelas, deep_feature cluster)
 - **Publikasi Peer-Reviewed:** Hosu, V., Lin, H., Szirányi, T., & Saupe, D. (2020). *"KonIQ-10k: An Ecologically Valid Database for Deep Learning of Blind Image Quality Assessment."* **IEEE Transactions on Image Processing**, Vol. 29, hal. 4041–4056.
 - **DOI Jurnal:** `10.1109/TIP.2020.2967829`
 - **Arsip Resmi Universitas:** DaRUS (University of Stuttgart) — https://doi.org/10.18419/DARUS-2435

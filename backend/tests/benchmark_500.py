@@ -1,4 +1,8 @@
-"""Phase 8 performance benchmark for Picksel (500-photo batch + 12MP latency).
+"""Performance benchmark for the Picksel web application (500-photo batch + 12MP latency).
+
+Measures application throughput only: batch analysis, instant settings re-analysis,
+paginated queries, and single 12MP photo latency. Model quality metrics are
+reported separately in ml/models/evaluation_report.json.
 
 Measures real local wall-clock execution time using temporary JPEG files:
   1. Single 12MP (4000x3000) photo: decode + thumbnail (<=480px) + feature
@@ -65,7 +69,7 @@ def run_benchmark(num_photos: int = 500, workers: int = 4) -> dict[str, float]:
         elapsed_12mp = time.perf_counter() - t0
         assert res_12mp["ok"], f"12MP worker failed: {res_12mp}"
 
-        # 2. Measure 500-photo batch with ProcessPoolExecutor + SQLite persistence.
+        # 2. Measure 500-photo synthetic batch with ProcessPoolExecutor + SQLite persistence.
         settings = load_settings(
             storage_dir=storage_dir,
             db_path=db_path,
