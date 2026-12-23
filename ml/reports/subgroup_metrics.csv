@@ -1,6 +1,6 @@
 dimension,subgroup,count,overall_accuracy,macro_f1,exact_match_accuracy
-lighting,bright (labeled),59,0.9424,0.6679,0.7119
-lighting,dark (labeled),69,0.9072,0.7049,0.5362
-lighting,normal (labeled),166,0.9675,0.8921,0.8554
-face_presence,no_face (labeled),219,0.9498,0.895,0.7626
-face_presence,with_face (labeled),75,0.944,0.9017,0.72
+lighting,bright (labeled),59,0.9525,0.6905,0.7627
+lighting,dark (labeled),69,0.9101,0.7114,0.5507
+lighting,normal (labeled),166,0.9675,0.8933,0.8554
+face_presence,no_face (labeled),219,0.9516,0.9008,0.7717
+face_presence,with_face (labeled),75,0.9493,0.9135,0.7467

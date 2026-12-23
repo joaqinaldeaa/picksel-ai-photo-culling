@@ -7,13 +7,36 @@
 }
 
 body {
-  background-color: #141312;
-  color: #f4f1ea;
+  background-color: #F4F1EA;
+  color: #161513;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Thin editorial scrollbars for darkroom + paper surfaces */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(122, 115, 104, 0.25);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(122, 115, 104, 0.45);
+  background-clip: padding-box;
+  border: 2px solid transparent;
 }
 
 /* Subtle range slider styled like a physical camera dial */
@@ -44,4 +67,45 @@ input[type="range"].studio-slider::-moz-range-thumb {
   background: #f4f1ea;
   border: 1px solid #141312;
   cursor: pointer;
+}
+
+/* Paper-theme slider variant */
+input[type="range"].studio-slider-paper {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 3px;
+  background: #d8d3c8;
+  border-radius: 999px;
+  outline: none;
+}
+
+input[type="range"].studio-slider-paper::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: #161513;
+  border: 1px solid #f4f1ea;
+  cursor: pointer;
+}
+
+input[type="range"].studio-slider-paper::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: #161513;
+  border: 1px solid #f4f1ea;
+  cursor: pointer;
+}
+
+/* Focus-visible accessibility ring consistent with editorial style */
+:focus-visible {
+  outline: 2px solid #d94b26;
+  outline-offset: 2px;
+}
+
+/* Selection highlight tinted with Optical Vermilion */
+::selection {
+  background: rgba(217, 75, 38, 0.18);
 }

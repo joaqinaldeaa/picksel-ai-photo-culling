@@ -1,6 +1,6 @@
 model_name,model_version,test_samples,overall_accuracy,exact_match_accuracy,macro_f1,micro_f1,meets_85pct_target
-hist_gradient_boosting,hist_gradient_boosting_v1,294,0.9483,0.7517,0.896,0.8869,True
-random_forest,random_forest_v1,294,0.9456,0.7551,0.8912,0.8802,True
-logistic_regression,logistic_regression_v1,294,0.9272,0.6939,0.8654,0.8524,True
+hist_gradient_boosting,hist_gradient_boosting_v1,294,0.951,0.7653,0.9036,0.8935,True
+random_forest,random_forest_v1,294,0.9469,0.7585,0.8939,0.8832,True
+logistic_regression,logistic_regression_v1,294,0.9279,0.6973,0.8662,0.8536,True
 svm_rbf,svm_rbf_v1,294,0.9259,0.7143,0.8472,0.832,True
 baseline_rule,baseline_rule_v1,294,0.8952,0.6054,0.7061,0.7475,True

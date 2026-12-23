@@ -6,16 +6,16 @@
 
 | Dimension | Subgroup | N | Overall Accuracy | Macro F1 | Exact Match |
 |---|---|---:|---:|---:|---:|
-| `lighting` | bright (labeled) | 59 | 94.24% | 66.79% | 71.19% |
-| `lighting` | dark (labeled) | 69 | 90.72% | 70.49% | 53.62% |
-| `lighting` | normal (labeled) | 166 | 96.75% | 89.21% | 85.54% |
-| `face_presence` | no_face (labeled) | 219 | 94.98% | 89.50% | 76.26% |
-| `face_presence` | with_face (labeled) | 75 | 94.40% | 90.17% | 72.00% |
+| `lighting` | bright (labeled) | 59 | 95.25% | 69.05% | 76.27% |
+| `lighting` | dark (labeled) | 69 | 91.01% | 71.14% | 55.07% |
+| `lighting` | normal (labeled) | 166 | 96.75% | 89.33% | 85.54% |
+| `face_presence` | no_face (labeled) | 219 | 95.16% | 90.08% | 77.17% |
+| `face_presence` | with_face (labeled) | 75 | 94.93% | 91.35% | 74.67% |
 
 ## 2. Measured Accuracy Gaps
 
-- **Lighting subgroup gap (max − min accuracy):** `6.03%`
-- **Face-presence subgroup gap (max − min accuracy):** `0.58%`
+- **Lighting subgroup gap (max − min accuracy):** `5.74%`
+- **Face-presence subgroup gap (max − min accuracy):** `0.23%`
 
 ## 3. Documented Limitations & Ethical Safeguards
 

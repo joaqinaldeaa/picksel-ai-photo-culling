@@ -76,13 +76,13 @@
 
 - Held-out real test images: `294` (real-only verified: `True`)
 - Best model selected: `hist_gradient_boosting`
-- Best overall accuracy: `94.83%` (Target >= 85%: `MET`)
+- Best overall accuracy: `95.10%` (Target >= 85%: `MET`)
 
 | Model | Overall Accuracy | Macro F1 | Micro F1 | Exact Match |
 |---|---:|---:|---:|---:|
-| `hist_gradient_boosting` | 94.83% | 89.60% | 88.69% | 75.17% |
-| `random_forest` | 94.56% | 89.12% | 88.02% | 75.51% |
-| `logistic_regression` | 92.72% | 86.54% | 85.24% | 69.39% |
+| `hist_gradient_boosting` | 95.10% | 90.36% | 89.35% | 76.53% |
+| `random_forest` | 94.69% | 89.39% | 88.32% | 75.85% |
+| `logistic_regression` | 92.79% | 86.62% | 85.36% | 69.73% |
 | `svm_rbf` | 92.59% | 84.72% | 83.20% | 71.43% |
 | `baseline_rule` | 89.52% | 70.61% | 74.75% | 60.54% |
 
@@ -95,19 +95,19 @@
 | `baseline_rule` | `poor_quality` | 36.36% | 5.19% | 9.09% | 72.79% | 77 |
 | `baseline_rule` | `overexposed` | 84.78% | 100.00% | 91.76% | 97.62% | 39 |
 | `baseline_rule` | `underexposed` | 87.23% | 100.00% | 93.18% | 95.92% | 82 |
-| `hist_gradient_boosting` | `blur` | 95.24% | 93.02% | 94.12% | 96.60% | 86 |
+| `hist_gradient_boosting` | `blur` | 96.39% | 93.02% | 94.67% | 96.94% | 86 |
 | `hist_gradient_boosting` | `off_center` | 100.00% | 100.00% | 100.00% | 100.00% | 54 |
-| `hist_gradient_boosting` | `poor_quality` | 61.64% | 58.44% | 60.00% | 79.59% | 77 |
+| `hist_gradient_boosting` | `poor_quality` | 62.82% | 63.64% | 63.23% | 80.61% | 77 |
 | `hist_gradient_boosting` | `overexposed` | 90.70% | 100.00% | 95.12% | 98.64% | 39 |
 | `hist_gradient_boosting` | `underexposed` | 100.00% | 97.56% | 98.77% | 99.32% | 82 |
 | `logistic_regression` | `blur` | 81.32% | 86.05% | 83.62% | 90.14% | 86 |
 | `logistic_regression` | `off_center` | 87.10% | 100.00% | 93.10% | 97.28% | 54 |
-| `logistic_regression` | `poor_quality` | 60.19% | 80.52% | 68.89% | 80.95% | 77 |
+| `logistic_regression` | `poor_quality` | 60.78% | 80.52% | 69.27% | 81.29% | 77 |
 | `logistic_regression` | `overexposed` | 82.98% | 100.00% | 90.70% | 97.28% | 39 |
 | `logistic_regression` | `underexposed` | 95.24% | 97.56% | 96.39% | 97.96% | 82 |
 | `random_forest` | `blur` | 93.90% | 89.53% | 91.67% | 95.24% | 86 |
 | `random_forest` | `off_center` | 100.00% | 100.00% | 100.00% | 100.00% | 54 |
-| `random_forest` | `poor_quality` | 63.01% | 59.74% | 61.33% | 80.27% | 77 |
+| `random_forest` | `poor_quality` | 64.38% | 61.04% | 62.67% | 80.95% | 77 |
 | `random_forest` | `overexposed` | 90.70% | 100.00% | 95.12% | 98.64% | 39 |
 | `random_forest` | `underexposed` | 100.00% | 95.12% | 97.50% | 98.64% | 82 |
 | `svm_rbf` | `blur` | 86.96% | 69.77% | 77.42% | 88.10% | 86 |
@@ -126,16 +126,16 @@
 
 | Dimension | Subgroup | N | Overall Accuracy | Macro F1 | Exact Match |
 |---|---|---:|---:|---:|---:|
-| `lighting` | bright (labeled) | 59 | 94.24% | 66.79% | 71.19% |
-| `lighting` | dark (labeled) | 69 | 90.72% | 70.49% | 53.62% |
-| `lighting` | normal (labeled) | 166 | 96.75% | 89.21% | 85.54% |
-| `face_presence` | no_face (labeled) | 219 | 94.98% | 89.50% | 76.26% |
-| `face_presence` | with_face (labeled) | 75 | 94.40% | 90.17% | 72.00% |
+| `lighting` | bright (labeled) | 59 | 95.25% | 69.05% | 76.27% |
+| `lighting` | dark (labeled) | 69 | 91.01% | 71.14% | 55.07% |
+| `lighting` | normal (labeled) | 166 | 96.75% | 89.33% | 85.54% |
+| `face_presence` | no_face (labeled) | 219 | 95.16% | 90.08% | 77.17% |
+| `face_presence` | with_face (labeled) | 75 | 94.93% | 91.35% | 74.67% |
 
 ## 2. Measured Accuracy Gaps
 
-- **Lighting subgroup gap (max − min accuracy):** `6.03%`
-- **Face-presence subgroup gap (max − min accuracy):** `0.58%`
+- **Lighting subgroup gap (max − min accuracy):** `5.74%`
+- **Face-presence subgroup gap (max − min accuracy):** `0.23%`
 
 ## 3. Documented Limitations & Ethical Safeguards
 
