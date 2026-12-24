@@ -35,7 +35,7 @@ export default function TermsPage() {
           <div>
             <h2 className="font-display text-2xl text-[var(--charcoal)] mb-3">4. Acceptable use</h2>
             <p>You may use Picksel for personal, commercial, educational, or research purposes, subject
-            to the MIT license. You may not use Picksel's codebase or model weights to build a product
+            to the MIT license. You may not use Picksel&apos;s codebase or model weights to build a product
             that misrepresents its AI capabilities or deceives end users about the source or accuracy
             of image quality assessments.</p>
           </div>
