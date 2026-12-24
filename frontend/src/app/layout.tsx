@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
-import { Inter, DM_Serif_Display, JetBrains_Mono } from "next/font/google";
+import { Space_Grotesk, Bungee, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
+const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
   variable: "--font-sans",
   display: "swap",
 });
 
-const dmSerifDisplay = DM_Serif_Display({
+const bungee = Bungee({
   subsets: ["latin"],
   weight: "400",
   variable: "--font-display",
@@ -23,11 +23,11 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Picksel — AI-Assisted Photo Culling",
+    default: "Picksel — Atomic Age Photo Culling Lab",
     template: "%s · Picksel",
   },
   description:
-    "Picksel membantu fotografer memilih foto terbaik lebih cepat. Enam model machine learning menilai ketajaman, paparan, komposisi, dan kualitas teknis setiap foto — langsung di komputer Anda.",
+    "Picksel adalah laboratorium seleksi foto bertenaga AI. Model machine learning menilai ketajaman, paparan, komposisi, dan kualitas teknis setiap foto — langsung di komputer Anda.",
 };
 
 export default function RootLayout({
@@ -36,7 +36,7 @@ export default function RootLayout({
   return (
     <html lang="id">
       <body
-        className={`${inter.variable} ${dmSerifDisplay.variable} ${jetbrainsMono.variable} font-sans`}
+        className={`${spaceGrotesk.variable} ${bungee.variable} ${jetbrainsMono.variable} font-sans`}
       >
         {/* Without JS, scroll-reveal elements must still be visible. */}
         <noscript>

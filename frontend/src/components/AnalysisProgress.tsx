@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowRight, CheckCircle2, Loader2, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import {
   CATEGORY_TEXT_COLORS,
   GROUP_LABELS,
@@ -44,9 +44,7 @@ export function AnalysisProgress({
         setError(null);
         setProgress(res);
         if (res.status === "completed") {
-          timer = setTimeout(() => {
-            if (active) onComplete();
-          }, 550);
+          timer = setTimeout(() => { if (active) onComplete(); }, 550);
           return;
         }
         if (res.status === "failed") {
@@ -73,27 +71,30 @@ export function AnalysisProgress({
   }, [engineMode, sessionId, onComplete, retryNonce]);
 
   const pct = progress?.percent ?? 0;
+  const isDone = progress?.status === "completed";
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-10 text-darkroom-ink">
-      <div className="rounded-[3px] border border-darkroom-border bg-darkroom-surface p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="mx-auto max-w-5xl px-6 py-10">
+      <div className="panel-dark rounded p-6">
+
+        {/* Header row */}
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-5">
           <div className="flex items-center gap-3">
-            {progress?.status === "completed" ? (
-              <CheckCircle2 className="h-5 w-5 text-sage-400" />
-            ) : (
-              <Loader2 className="h-5 w-5 animate-spin text-vermilion-500" />
-            )}
+            {/* Status indicator */}
+            <span
+              className={`indicator ${isDone ? "" : "pulse-light"}`}
+              data-on={isDone ? "teal" : "brass"}
+            />
             <div>
-              <h2 className="text-base font-medium">
-                {progress?.status === "completed"
-                  ? "Analisis AI & Pengelompokan Burst Selesai"
-                  : "Menganalisis Ketajaman 1:1, Wajah/Kedip, & Grup Burst..."}
+              <h2 className="font-mono text-sm font-bold text-[var(--ivory)] uppercase tracking-widest">
+                {isDone
+                  ? "✓ Analysis Complete"
+                  : "⟳ Analyzing Frames..."}
               </h2>
-              <p className="mt-0.5 font-mono text-[11px] text-darkroom-muted">
+              <p className="mt-0.5 font-mono text-[11px] text-[var(--brass)]">
                 {progress
-                  ? `${progress.processed} / ${progress.total} foto (${pct.toFixed(1)}%) · Model: ${progress.modelVersion}`
-                  : "Menyiapkan mesin lokal..."}
+                  ? `${progress.processed} / ${progress.total} frames (${pct.toFixed(1)}%) · ${progress.modelVersion}`
+                  : "Preparing local inference engine..."}
               </p>
             </div>
           </div>
@@ -101,58 +102,88 @@ export function AnalysisProgress({
           <button
             type="button"
             onClick={onOpenReviewNow}
-            className="inline-flex items-center gap-1.5 rounded-[3px] border border-darkroom-border bg-darkroom-elevated px-3.5 py-2 text-xs font-medium text-darkroom-ink hover:border-vermilion-500"
+            className="btn-dark text-[11px] py-1.5 px-3"
           >
-            Buka Contact Sheet <ArrowRight className="h-3.5 w-3.5" />
+            Open Contact Sheet →
           </button>
         </div>
 
-        {/* Progress Bar */}
-        <div className="mt-5 h-2 w-full overflow-hidden rounded-full bg-darkroom-elevated">
+        {/* Progress bar — retro instrument style */}
+        <div className="relative h-4 w-full overflow-hidden rounded-sm bg-[var(--charcoal)] border border-[var(--brass-deep)]/30">
+          {/* tick marks */}
+          {[0,10,20,30,40,50,60,70,80,90,100].map((tick) => (
+            <div
+              key={tick}
+              className="absolute top-0 bottom-0 w-px opacity-20"
+              style={{ left: `${tick}%`, background: "var(--brass)" }}
+            />
+          ))}
+          {/* fill */}
           <div
-            className="h-full bg-vermilion-500 transition-all duration-300"
-            style={{ width: `${Math.min(100, pct)}%` }}
-          />
+            className="h-full transition-all duration-300 relative"
+            style={{
+              width: `${Math.min(100, pct)}%`,
+              background: isDone
+                ? "var(--olive)"
+                : "linear-gradient(90deg, var(--teal-deep) 0%, var(--teal) 100%)",
+            }}
+          >
+            {/* shimmer sweep */}
+            {!isDone && (
+              <div className="absolute inset-y-0 right-0 w-8 bg-gradient-to-r from-transparent to-white/15" />
+            )}
+          </div>
+        </div>
+        <div className="mt-1 flex justify-between font-mono text-[9px] text-[var(--brass-deep)] uppercase tracking-widest">
+          <span>0%</span>
+          <span className="text-[var(--brass)]">{pct.toFixed(0)}%</span>
+          <span>100%</span>
         </div>
 
+        {/* Error state */}
         {error && (
-          <div className="mt-4 flex items-center justify-between gap-3 rounded-[3px] border border-vermilion-500/60 bg-vermilion-500/10 px-3.5 py-2.5 text-xs text-vermilion-500">
-            <span>{error}</span>
+          <div className="mt-4 flex items-center justify-between gap-3 rounded border border-[var(--rust)]/60 bg-[var(--rust)]/10 px-3.5 py-2.5 text-xs font-mono text-[var(--rust)]">
+            <div className="flex items-center gap-2">
+              <span className="indicator" data-on="rust" />
+              <span>{error}</span>
+            </div>
             <button
               type="button"
               onClick={() => setRetryNonce((n) => n + 1)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-[2px] border border-vermilion-500 px-2 py-1 font-mono text-[10px] hover:bg-vermilion-500 hover:text-white"
+              className="inline-flex shrink-0 items-center gap-1 rounded border border-[var(--rust)] px-2 py-1 font-mono text-[10px] uppercase hover:bg-[var(--rust)] hover:text-white transition-colors"
             >
-              <RefreshCw className="h-3 w-3" /> Coba Lagi
+              <RefreshCw className="h-3 w-3" /> Retry
             </button>
           </div>
         )}
 
-        {/* Live Analyzed Thumbnails Feed */}
+        {/* Thumbnail stream */}
         {progress && progress.recentThumbs.length > 0 && (
           <div className="mt-6">
-            <div className="mb-2.5 font-mono text-[10px] uppercase tracking-wider text-darkroom-muted">
-              Stream Thumbnail Terbaru ({progress.recentThumbs.length})
+            <div className="mb-2.5 stencil text-[var(--brass)] text-[9px]">
+              Recent frames ({progress.recentThumbs.length})
             </div>
-            <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-6">
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-6">
               {progress.recentThumbs.map((t) => (
                 <div
                   key={t.id}
-                  className="overflow-hidden rounded-[2px] border border-darkroom-border bg-darkroom-canvas"
+                  className="overflow-hidden rounded-sm border border-[var(--brass-deep)]/30 bg-[var(--charcoal)]"
                 >
-                  <div className="aspect-[4/3] w-full bg-darkroom-elevated">
+                  <div className="aspect-[4/3] w-full bg-[var(--charcoal)]">
                     {t.thumbUrl && (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={t.thumbUrl} alt={t.filename} className="h-full w-full object-cover" />
+                      <img
+                        src={t.thumbUrl}
+                        alt={t.filename}
+                        className="h-full w-full object-cover opacity-80"
+                      />
                     )}
                   </div>
                   <div className="px-2 py-1">
-                    <p className="truncate font-mono text-[9px] text-darkroom-ink">{t.filename}</p>
-                    <p
-                      className={`truncate font-mono text-[9px] ${
-                        CATEGORY_TEXT_COLORS[t.primaryCategory] ?? "text-darkroom-muted"
-                      }`}
-                    >
+                    <p className="truncate font-mono text-[9px] text-[var(--ivory-deep)] opacity-70">
+                      {t.filename}
+                    </p>
+                    <p className={`truncate font-mono text-[9px] ${CATEGORY_TEXT_COLORS[t.primaryCategory] ?? "text-[var(--brass)]"}`}>
                       {GROUP_LABELS[t.primaryCategory as GroupKey] ?? t.primaryCategory}
                     </p>
                   </div>

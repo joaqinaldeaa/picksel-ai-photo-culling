@@ -51,35 +51,55 @@ const STEPS = [
 export default function HowItWorksPage() {
   return (
     <div className="bg-[var(--ivory)]">
-      <section className="max-w-7xl mx-auto px-5 py-20 reveal">
-        <p className="section-label mb-6">How it works</p>
-        <h1 className="font-display text-5xl md:text-6xl text-[var(--charcoal)] max-w-2xl leading-tight">
-          Import, analyze, review, export.
-        </h1>
-        <p className="mt-5 text-[var(--ink-muted)] max-w-xl leading-relaxed">
-          Picksel&apos;s workflow maps to how photographers already work —
-          it inserts a one-step AI assessment between import and editing.
-        </p>
+
+      {/* Header */}
+      <section className="bg-[var(--charcoal)] border-b-2 border-[var(--brass-deep)]">
+        <div className="max-w-7xl mx-auto px-5 py-20">
+          <p className="section-label mb-6" style={{ color: "var(--brass)" }}>
+            <span style={{ background: "var(--brass)" }} /> Operating Procedure
+          </p>
+          <h1 className="font-display text-5xl md:text-6xl text-[var(--ivory)] max-w-2xl leading-tight">
+            Import, analyze, review, export.
+          </h1>
+          <p className="mt-5 text-[var(--ivory-deep)] opacity-60 max-w-xl leading-relaxed">
+            Picksel&apos;s workflow maps to how photographers already work —
+            it inserts a one-step AI assessment between import and editing.
+          </p>
+        </div>
       </section>
 
+      {/* Steps */}
       {STEPS.map((step, idx) => (
         <section
           key={step.n}
-          className={`border-t border-[var(--border-warm)] py-16 ${idx % 2 === 1 ? "bg-white" : ""}`}
+          className={`border-b border-[var(--border-warm)] py-16 ${idx % 2 === 1 ? "bg-[var(--ivory-deep)]" : ""}`}
         >
-          <div className="max-w-7xl mx-auto px-5 grid md:grid-cols-[200px_1fr] gap-10 items-start">
-            <div className="reveal reveal-left">
-              <span className="font-display text-8xl text-[var(--border-warm)] leading-none block">
+          <div className="max-w-7xl mx-auto px-5 grid md:grid-cols-[220px_1fr] gap-10 items-start">
+            <div className="reveal reveal-left relative">
+              {/* Roman numeral style large number */}
+              <span
+                className="font-display text-8xl leading-none block"
+                style={{ color: "var(--brass)", opacity: 0.45 }}
+              >
                 {step.n}
               </span>
-              <h2 className="font-display text-2xl text-[var(--charcoal)] mt-2 leading-tight">
+              <h2 className="font-display text-2xl text-[var(--charcoal)] mt-3 leading-tight">
                 {step.title}
               </h2>
+              {/* Step indicator */}
+              <div className="mt-4 flex items-center gap-2">
+                <span className="indicator" data-on="teal" />
+                <span className="stencil text-[10px] text-[var(--ink-muted)]">STEP {step.n}</span>
+              </div>
             </div>
-            <ul className="space-y-3 mt-2">
+
+            <ul className="space-y-4 mt-2">
               {step.detail.map((point, i) => (
-                <li key={i} className="flex gap-3 text-sm text-[var(--ink-muted)] leading-relaxed reveal stagger-child">
-                  <span className="shrink-0 mt-0.5 text-[var(--accent)] font-mono">→</span>
+                <li
+                  key={i}
+                  className="flex gap-3 text-sm text-[var(--ink-muted)] leading-relaxed reveal stagger-child"
+                >
+                  <span className="shrink-0 mt-0.5 text-[var(--rust)] font-mono text-xs">→</span>
                   {point}
                 </li>
               ))}
@@ -88,19 +108,22 @@ export default function HowItWorksPage() {
         </section>
       ))}
 
-      <section className="bg-[var(--charcoal)] py-16">
-        <div className="max-w-7xl mx-auto px-5 flex flex-col md:flex-row gap-8 items-center justify-between reveal">
+      {/* CTA */}
+      <section className="bg-[var(--walnut)] py-16 relative overflow-hidden">
+        <div
+          className="absolute inset-0 halftone"
+          style={{ color: "var(--brass)", backgroundSize: "14px 14px", opacity: 0.07 }}
+        />
+        <div className="max-w-7xl mx-auto px-5 flex flex-col md:flex-row gap-8 items-center justify-between reveal relative z-10">
           <div>
-            <h2 className="font-display text-3xl text-white">Ready to start?</h2>
-            <p className="text-white/60 mt-2 text-sm">
+            <h2 className="font-display text-3xl text-[var(--ivory)]">Ready to start?</h2>
+            <p className="text-[var(--ivory-deep)] opacity-60 mt-2 text-sm font-mono">
               No account required. No upload. Everything runs on your machine.
             </p>
           </div>
           <div className="flex gap-3 flex-wrap">
             <Link href="/app" className="btn-primary">Open Workspace</Link>
-            <Link href="/features" className="btn-ghost border-white/30 text-white/80 hover:border-white/60">
-              See all features
-            </Link>
+            <Link href="/features" className="btn-dark">See all features</Link>
           </div>
         </div>
       </section>

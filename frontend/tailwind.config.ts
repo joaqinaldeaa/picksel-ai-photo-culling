@@ -10,60 +10,85 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        sans:    ["var(--font-sans)",    "Inter", "-apple-system", "sans-serif"],
+        sans:    ["var(--font-sans)",    "Space Grotesk", "Inter", "-apple-system", "sans-serif"],
         serif:   ["var(--font-serif)",   "Georgia", "Cambria", "serif"],
-        display: ["var(--font-display)", "var(--font-serif)", "Georgia", "serif"],
-        mono:    ["var(--font-mono)",    "Consolas", "ui-monospace", "monospace"],
+        display: ["var(--font-display)", "Bungee", "var(--font-serif)", "Georgia", "serif"],
+        mono:    ["var(--font-mono)",    "JetBrains Mono", "Consolas", "ui-monospace", "monospace"],
       },
       colors: {
-        // ── Paper (Warm Daylight) ──────────────────────────────────────────
+        // ── Atomic Age palette ────────────────────────────────────────────
+        atomic: {
+          ivory:      "#F2EBDD",
+          cream:      "#E6D8BD",
+          paper:      "#FBF7EB",
+          olive:      "#68734D",
+          moss:       "#87916B",
+          teal:       "#4D817E",
+          "teal-deep":"#37615E",
+          rust:       "#B9633C",
+          "rust-deep":"#9B4E2C",
+          walnut:     "#49382C",
+          charcoal:   "#272923",
+          brass:      "#B49A62",
+          "brass-lt": "#CDB683",
+          "brass-dk": "#8C7544",
+        },
+        // ── Lab darkroom (workspace) ────────────────────────────────────
+        darkroom: {
+          950:      "#11100F",
+          900:      "#1F211C",
+          850:      "#252720",
+          800:      "#2A2D25",
+          750:      "#303328",
+          700:      "#3A3D30",
+          600:      "#4A4D3D",
+          canvas:   "#1F211C",
+          surface:  "#252720",
+          elevated: "#2A2D25",
+          border:   "#3A3D30",
+          ink:      "#EFE8D8",
+          muted:    "#7A7868",
+        },
+        // ── Paper (legacy, kept for backward compat) ──────────────────────
         paper: {
           50:      "#FFFFFF",
-          100:     "#F5F1E9",
-          200:     "#EDE7DA",
-          300:     "#E4DED2",
-          canvas:  "#F5F1E9",
-          card:    "#EDEAE1",
-          border:  "#E4DED2",
-          ink:     "#292720",
-          muted:   "#777267",
+          100:     "#F2EBDD",
+          200:     "#E6D8BD",
+          300:     "#CFC0A0",
+          canvas:  "#F2EBDD",
+          card:    "#EFE6D0",
+          border:  "#CFC0A0",
+          ink:     "#272923",
+          muted:   "#5F5B4C",
         },
-        // ── Darkroom (Graphite) ────────────────────────────────────────────
-        darkroom: {
-          950:     "#11100F",
-          900:     "#141312",
-          850:     "#181715",
-          800:     "#1B1A18",
-          750:     "#22201D",
-          700:     "#292724",
-          600:     "#3A3631",
-          canvas:  "#141312",
-          surface: "#1B1A18",
-          elevated:"#242220",
-          border:  "#2E2B27",
-          ink:     "#F0EDE6",
-          muted:   "#7A7368",
-        },
-        // ── Accent palette ─────────────────────────────────────────────────
+        // ── Accent palette ────────────────────────────────────────────────
         vermilion: {
-          500: "#E05A34",
-          600: "#D94B26",
-          700: "#BF3D1B",
+          500: "#B9633C",
+          600: "#9B4E2C",
+          700: "#7E3F24",
         },
         sage: {
-          400: "#6CC39B",
-          500: "#3DAD7A",
-          600: "#1D7A56",
+          400: "#87916B",
+          500: "#68734D",
+          600: "#4D5737",
         },
         amber: {
-          500: "#C88A2E",
-          600: "#A6711E",
+          500: "#B49A62",
+          600: "#8C7544",
         },
-        // ── Vintage editorial palette ──────────────────────────────────────
+        // ── Atomic teal for glows ────────────────────────────────────────
+        "crt-green": {
+          DEFAULT: "#7FD6A3",
+          dim:     "#3A8A5E",
+        },
+        "crt-amber": {
+          DEFAULT: "#E5B95E",
+          dim:     "#8A6E30",
+        },
         vintage: {
-          sage:       "#74785D",
-          terracotta: "#B66F53",
-          mustard:    "#C4A267",
+          sage:       "#87916B",
+          terracotta: "#B9633C",
+          mustard:    "#B49A62",
         },
       },
       screens: {
