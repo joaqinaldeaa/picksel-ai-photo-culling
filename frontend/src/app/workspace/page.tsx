@@ -168,17 +168,17 @@ export default function WorkspacePage() {
               <PickselLogo theme={isDarkroom ? "dark" : "light"} size={24} />
             </button>
 
-            {!isDarkroom && (
-              <Link
-                href="/"
-                className={`inline-flex items-center gap-1.5 font-mono text-[11px] ${
-                  isDarkroom ? "text-darkroom-muted hover:text-darkroom-ink" : "text-paper-muted hover:text-paper-ink"
-                }`}
-              >
-                <ArrowLeft className="h-3 w-3" />
-                Home
-              </Link>
-            )}
+            <Link
+              href="/"
+              className={`inline-flex shrink-0 items-center gap-1.5 font-mono text-[11px] ${
+                isDarkroom
+                  ? "text-darkroom-muted hover:text-darkroom-ink"
+                  : "text-paper-muted hover:text-paper-ink"
+              }`}
+            >
+              <ArrowLeft className="h-3 w-3" />
+              <span className="hidden sm:inline">Home</span>
+            </Link>
 
             {isDarkroom && sessions.length > 0 && (
               <div className="hidden items-center gap-2 sm:flex">
