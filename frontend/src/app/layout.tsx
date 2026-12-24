@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Newsreader } from "next/font/google";
+import { Inter, DM_Serif_Display, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
 const inter = Inter({
@@ -8,9 +8,10 @@ const inter = Inter({
   display: "swap",
 });
 
-const newsreader = Newsreader({
+const dmSerifDisplay = DM_Serif_Display({
   subsets: ["latin"],
-  variable: "--font-serif",
+  weight: "400",
+  variable: "--font-display",
   display: "swap",
 });
 
@@ -21,27 +22,24 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Picksel — AI Photo Culling Studio",
-  description:
-    "AI-assisted photo culling built for photographers. Evaluate sharpness, exposure, and composition 100% locally — no cloud uploads required.",
-  openGraph: {
-    title: "Picksel — AI Photo Culling Studio",
-    description: "Find your best shots faster with on-device AI quality analysis.",
-    type: "website",
+  title: {
+    default: "Picksel — AI-Assisted Photo Culling",
+    template: "%s · Picksel",
   },
+  description:
+    "Picksel membantu fotografer memilih foto terbaik lebih cepat. Enam model machine learning menilai ketajaman, paparan, komposisi, dan kualitas teknis setiap foto — langsung di komputer Anda.",
 };
 
 export default function RootLayout({
   children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+}: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html
-      lang="en"
-      className={`${inter.variable} ${newsreader.variable} ${jetbrainsMono.variable}`}
-    >
-      <body className="min-h-screen font-sans antialiased">{children}</body>
+    <html lang="id">
+      <body
+        className={`${inter.variable} ${dmSerifDisplay.variable} ${jetbrainsMono.variable} font-sans`}
+      >
+        {children}
+      </body>
     </html>
   );
 }
