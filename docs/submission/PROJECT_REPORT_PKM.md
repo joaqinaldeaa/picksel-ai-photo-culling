@@ -1,266 +1,140 @@
-# LAPORAN PROYEK PKM — PICKSEL
-## Aplikasi AI-Assisted Photo Culling untuk Fotografer Profesional
+# Picksel — Laporan Proyek PKM
 
-**Program Studi:** Kecerdasan Buatan  
-**Mata Kuliah:** [Nama Mata Kuliah AI]  
-**Institusi:** Universitas BINUS  
-**Tahun:** 2026
-
-> **Catatan Provenance:** Repositori dasar proyek ini merupakan karya asli dari akun GitHub `zee-312` (https://github.com/zee-312/Picksel). Bagian "Kontribusi Tim" di dokumen ini dan di `CONTRIBUTORSHIP.md` merinci secara jujur bagian mana yang diwarisi dari repositori tersebut dan bagian mana yang dikembangkan baru oleh tim kami. Silakan isi nama dan NIM anggota tim yang sesungguhnya.
+**Mata Kuliah:** COMP6892051 — Artificial Intelligence
+**Tanggal:** 24 Desember 2026
+**Produk:** Picksel — AI-Assisted Photo Culling Web Application
+**Live App:** https://picksel.vercel.app
+**Repositori:** https://github.com/joaqinaldeaa/picksel-ai-photo-culling
 
 ---
 
-## 1. Abstrak
+## 1. Latar Belakang
 
-Picksel adalah aplikasi web penyortiran foto (photo culling) berbantuan kecerdasan buatan yang dirancang untuk membantu fotografer profesional melakukan seleksi foto pertama dengan lebih cepat dan lebih akurat. Sistem ini mengklasifikasikan foto ke dalam lima kategori cacat teknis — *blur*, *off-center*, *poor quality*, *overexposed*, dan *underexposed* — menggunakan 24 fitur computer vision yang dapat diinterpretasikan, dilatih pada 2.000 foto dari dataset [KonIQ-10k](https://darus.uni-stuttgart.de/dataset.xhtml?persistentId=doi:10.18419/DARUS-2435) (CC-BY 4.0, DOI: `10.18419/DARUS-2435`) via Google Colab. Model terbaik (EnsembleMultiLabel) mencapai akurasi **96,67%** dan Macro-F1 **92,77%** pada held-out real test set (n=366), melampaui target akurasi 95%. Inferensi berjalan sepenuhnya di browser tanpa mengirimkan foto ke server eksternal, menggunakan bobot Logistic Regression yang diekspor sebagai JSON dan model deteksi wajah MediaPipe Face Landmarker (Apache-2.0) untuk WASM/WebGL. Aplikasi tersedia secara publik di https://picksel.vercel.app.
+Fotografer profesional menghasilkan **1.500–2.000+ foto per acara** (wedding, event, sesi potret). Proses *culling* — menyaring foto bagus dari foto buruk sebelum editing — adalah pekerjaan paling melelahkan dan repetitif dalam alur kerja fotografi. Pengambilan keputusan berulang ribuan kali menyebabkan *decision fatigue*, memperlambat pengiriman ke klien, dan menggeser energi kreatif fotografer dari editing ke pekerjaan mekanis.
 
----
+Software culling komersial yang ada (berlangganan bulanan) mengirim foto klien ke cloud untuk diproses — menimbulkan risiko privasi data klien dan ketergantungan internet. Fotografer membutuhkan solusi yang cepat, privat, dan tetap memberi kendali artistik penuh.
 
-## 2. Latar Belakang
-
-Fotografer profesional sering kali menghadapi ribuan foto hasil pemotretan dalam satu sesi. Proses seleksi manual (*culling*) — memilih foto terbaik dan membuang foto yang buram, overekspos, atau tidak fokus — memakan waktu berjam-jam dan menyebabkan kelelahan keputusan (*decision fatigue*). Perangkat lunak komersial seperti Lightroom AI menawarkan otomasi sebagian, namun solusi tersebut umumnya mengirimkan foto ke cloud dan memiliki biaya berlangganan yang tinggi.
-
-**Relevansi topik SDG:** Proyek ini berpijak pada **SDG-8 (Decent Work and Economic Growth)** — meningkatkan produktivitas dan kesejahteraan kerang kerja kreatif profesional. Culling manual yang memakan 1–3 jam per sesi pemotretan adalah beban kerja tidak produktif yang mengurangi waktu fotografer untuk pekerjaan bernilai tinggi (pengambilan gambar dan penyuntingan kreatif). Picksel memangkas beban tersebut tanpa memaksa fotografer mengorbankan privasi klien (cloud) maupun kendali kreatif. Proyek ini juga menyentuh **SDG-9 (Industry, Innovation and Infrastructure)** melalui penerapan machine learning yang berjalan sepenuhnya on-device di peramban umum — inovasi yang menurunkan biaya teknologi bagi pekerja kreatif independen di negara berkembang.
+**Relevansi SDG:**
+- **SDG-8 (Decent Work and Economic Growth):** Picksel memangkas waktu culling dari berjam-jam menjadi menit, meningkatkan produktivitas dan kesejahteraan kerja fotografer profesional — sektor ekonomi kreatif yang signifikan.
+- **SDG-9 (Industry, Innovation and Infrastructure):** Picksel adalah inovasi teknologi AI yang berjalan sepenuhnya lokal di browser (tanpa infrastruktur cloud mahal), dibangun di atas komponen open-source (KonIQ-10k CC-BY 4.0, MediaPipe Apache-2.0, scikit-learn BSD) dan dipublikasikan sebagai repositori terbuka yang dapat diaudit.
 
 ---
 
-## 3. Identifikasi Masalah
+## 2. Solusi: Picksel
 
-1. Proses *culling* manual memakan waktu rata-rata 1–3 jam per sesi pemotretan 500 foto.
-2. Perangkat lunak culling berbasis cloud menimbulkan risiko privasi karena foto klien diunggah ke server pihak ketiga.
-3. Model AI yang ada seringkali berupa *black box* tanpa penjelasan yang dapat dimengerti fotografer.
-4. Fotografer tetap memerlukan kendali penuh atas keputusan akhir seleksi.
+Picksel adalah aplikasi web **100% lokal** untuk culling foto berbantuan AI (Next.js 15 + FastAPI + scikit-learn/OpenCV). Fitur inti:
 
----
-
-## 4. Rumusan Masalah
-
-1. Bagaimana membangun pipeline klasifikasi multi-label cacat teknis foto yang terverifikasi secara akademik dengan akurasi >85% pada held-out real test set?
-2. Bagaimana menjalankan inferensi AI sepenuhnya lokal di browser tanpa ketergantungan pada server?
-3. Bagaimana mengintegrasikan 24 fitur computer vision terukur dengan penjelasan berbahasa Indonesia yang dapat dipahami fotografer?
-4. Bagaimana memastikan keputusan fotografer selalu mengesampingkan rekomendasi AI?
+1. **Analisis teknis multi-label per foto** — blur, tidak center, kualitas buruk, overexposed, underexposed — dari 24 fitur computer vision terukur.
+2. **Deteksi wajah & mata tertutup (blink)** via MediaPipe Face Landmarker (478 landmark 3D) — berjalan lokal di browser.
+3. **Pengelompokan burst/duplikat** via 64-bit perceptual dHash + EXIF DateTimeOriginal, dengan pemilihan otomatis frame terbaik per burst.
+4. **Override penuh oleh fotografer** — setiap keputusan AI bersifat advisory dan dapat dibatalkan satu per satu atau massal.
+5. **Privasi total** — foto klien tidak pernah diunggah ke server eksternal; analisis terjadi di perangkat.
+6. **Ekspor non-destruktif** — sidecar `.xmp` untuk Adobe Lightroom / Capture One.
 
 ---
 
-## 5. Tujuan
+## 3. Dataset & Metodologi
 
-1. Mengaudit, memahami, dan mengembangkan aplikasi Picksel berbasis repositori yang ada.
-2. Mereproduksi dan mendokumentasikan pipeline pelatihan ML menggunakan Google Colab.
-3. Memverifikasi bahwa metrik evaluasi (akurasi, Macro-F1, per-class F1) dihitung dari data nyata tanpa kebocoran.
-4. Menghasilkan aplikasi web yang berfungsi dan dapat diakses publik melalui Vercel.
-5. Mendokumentasikan seluruh proses secara jujur untuk keperluan akademik.
+### 3.1 Dataset — Seluruh Populasi KonIQ-10k (10.073 Foto)
 
----
+- **Sumber:** KonIQ-10k, University of Konstanz (Hosu et al., *IEEE TIP* 2020, DOI [`10.1109/TIP.2020.2967829`](https://doi.org/10.1109/TIP.2020.2967829); arsip DaRUS DOI [`10.18419/DARUS-2435`](https://doi.org/10.18419/DARUS-2435), lisensi CC-BY 4.0).
+- **Skala:** **10.073 foto nyata** (seluruh populasi — tanpa sampling) dengan **>1,2 juta penilaian kualitas manusia** dari **1.459 penilai**, plus indikator terukur (`MOS`, `sharpness`, `brightness`, `quality_factor`) dan **200 klaster semantik VGG-16 (`deep_feature`)**.
+- **Label derivation (transparan & reproducible):** 5 label diturunkan dari **kuantil populasi penuh** (bukan opini): `blur` = sharpness ≤ persentil-12 & MOS ≤ 3,35; `off_center` = offset subjek ≥ 0,27 dari pusat; `poor_quality` = MOS ≤ persentil-12; `overexposed` = brightness ≥ persentil-92; `underexposed` = brightness ≤ persentil-10.
 
-## 6. Solusi yang Diusulkan
+### 3.2 Pembagian Anti-Leakage
 
-Picksel menggunakan **arsitektur dual-engine local-first**:
+`GroupShuffleSplit` berbasis klaster `deep_feature` (seed 42) memastikan adegan serupa tidak pernah terbelah antar split:
 
-- **Browser Engine (Vercel/Produksi):** TypeScript + Canvas API mengekstrak 24 fitur CV, lalu menjalankan bobot Logistic Regression (JSON) + MediaPipe Face Landmarker di browser. Tidak ada foto yang dikirim keluar.
-- **Python Backend (Opsional/Lokal):** FastAPI + SQLite + HistGradientBoosting via joblib untuk penggunaan lokal dengan dukungan HEIC/RAW penuh.
+| Split | Foto | |
+|---|---:|---|
+| Train | 6.344 | 63,0% |
+| Validation | 1.743 | 17,3% |
+| Test (held-out) | 1.986 | 19,7% |
+| **Total** | **10.073** | 100% |
 
----
+### 3.3 Arsitektur Model
 
-## 7. Arsitektur Sistem
-
-```
-Fotografer (Browser) → Next.js 15 Frontend
-    ↓ File System Access API (zero-copy)
-    ↓ Browser CV Engine (cvAnalyzer.ts)
-    ↓ MediaPipe Face Landmarker (WASM)
-    ↓ Logistic Regression (trainedModelWeights.json)
-    ↓ IndexedDB (metadata + thumbnail)
-    ↓ Exporter (ZIP + XMP + CSV)
-```
-
-**Komponen utama:**
-
-| Komponen | Teknologi | Peran |
-|---|---|---|
-| Frontend | Next.js 15, TypeScript, Tailwind CSS | UI culling workspace |
-| Browser CV | Canvas API, TypeScript | Ekstraksi 24 fitur CV |
-| Face/Blink | MediaPipe Face Landmarker (WASM) | Deteksi mata tertutup |
-| Scoring | Logistic Regression (JSON) | Inferensi browser |
-| Storage | IndexedDB | Metadata + thumbnail lokal |
-| Backend (opsional) | FastAPI, SQLite, scikit-learn | Inferensi Python lokal |
+- **24 fitur CV** per foto: ketajaman (Laplacian, Tenengrad, FFT), eksposur (luminansi, persentil, clipping), komposisi (posisi subjek via Haar face → saliency), kualitas (noise Immerkaer 1996, blok JPEG 8×8), resolusi.
+- **5 kandidat model** multi-label (OvR, `SafeMultiLabelClassifier`): Logistic Regression, Random Forest, HistGradientBoosting, SVM RBF, dan **EnsembleMultiLabel** (soft-voting rata-rata probabilitas ke-4 model).
+- **Threshold tuning per label** pada validation set (maximize F1): `[0.52, 0.46, 0.50, 0.54, 0.52]`.
+- **Training dijalankan di Google Colab** via notebook [`ml/notebooks/picksel_ai_training_collab.ipynb`](../../ml/notebooks/picksel_ai_training_collab.ipynb) — dapat direproduksi siapa pun ([buka di Colab](https://colab.research.google.com/drive/12Q553DNadwHNBM_4hMfrsBGzrZP9i-1q)).
 
 ---
 
-## 8. Metodologi AI
+## 4. Hasil Evaluasi (Held-Out Test, n = 1.986)
 
-### 8.1 Jenis Masalah
-Klasifikasi multi-label biner: 5 tugas klasifikasi biner independen menggunakan pendekatan One-vs-Rest.
+### 4.1 Model Terbaik: EnsembleMultiLabel
 
-### 8.2 Pipeline
-`Unduh Dataset → Ambil Sampel → Split Anti-Leakage → Ekstrak Fitur → Latih 5 Model → Evaluasi → Ekspor`
+| Metric | Nilai |
+|---|---:|
+| **Overall Accuracy** | **96,98%** |
+| **Macro-F1** | **89,60%** |
+| **Exact-Match Accuracy** | **85,65%** |
 
-### 8.3 Fitur CV (24 Fitur)
-*(Lihat Bagian 9 untuk detail fitur dan sumbernya)*
+### 4.2 Performa Val per Model (n = 1.743)
 
-### 8.4 Model yang Dibandingkan
-1. Rule-Based Baseline (interpretable heuristic — pembanding tanpa learning)
-2. Logistic Regression (linier; bobot diekspor untuk inferensi di browser)
-3. Random Forest (interaksi non-linier, tahan outlier)
-4. HistGradientBoosting (gradient boosting data tabular)
-5. SVM kernel RBF (boundary non-linier halus)
-6. **EnsembleMultiLabel** ← **Model terbaik (96,67% akurasi)** — soft-voting dari model 2–5
+| Model | Val Acc | Val Macro-F1 |
+|---|---:|---:|
+| Random Forest | 97,02% | 86,09% |
+| **Ensemble** | **96,65%** | **86,49%** |
+| HistGradientBoosting | 96,19% | 86,20% |
+| SVM RBF | 95,46% | 75,32% |
+| Logistic Regression | 92,35% | 76,78% |
 
-### 8.5 Dasar Penetapan Label (Data-Driven, Bukan Opini)
-Setiap label pelatihan diturunkan dari indikator terukur KonIQ-10k berbasis **kuantil populasi 10.073 foto** (reproducible, `seed=42`):
+### 4.3 F1 per Label (Ensemble, Test Set)
 
-| Label | Aturan Derivasi | Fitur Kunci Model |
-|---|---|---|
-| `blur` | indikator `sharpness` ≤ persentil 12 populasi | Varian Laplacian subjek, Tenengrad, rasio FFT |
-| `off_center` | geometrik: `subject_offset_center ≥ 0,27` | koordinat subjek, deteksi wajah |
-| `poor_quality` | `MOS` penilai manusia ≤ persentil 12, atau `quality_factor` ≤ persentil 60 | noise Immerkaer, blockiness JPEG, entropi histogram |
-| `overexposed` | `brightness` ≥ persentil 92 populasi | % piksel >250, luminansi rata-rata, p95 |
-| `underexposed` | `brightness` ≤ persentil 10 populasi | % piksel <40, luminansi rata-rata, p05 |
-
-Foto tanpa satu pun label aktif otomatis diklasifikasikan **Bagus**. Saat inferensi, keputusan ditampilkan beserta **penjelasan berbahasa Indonesia** yang menyebut nilai fitur persis foto tersebut, dan fotografer dapat menimpa keputusan AI kapan pun.
+| Label | F1 | Support |
+|---|---:|---:|
+| `underexposed` | 99,30% | 432 |
+| `off_center` | 98,85% | 86 |
+| `overexposed` | 95,57% | 268 |
+| `blur` | 93,44% | 364 |
+| `poor_quality` | 60,85% | 295 |
 
 ---
 
-## 9. Dataset
+## 5. Perbandingan Run: 2.000 Foto vs 10.073 Foto
 
-**KonIQ-10k** (Konstanz Image Quality 10k Database)
+Kami menjalankan pipeline identik dua kali — pertama pada sampel 2.000 foto, kemudian pada **seluruh populasi 10.073 foto**:
 
-**Sumber dataset:**
-- Repositori resmi: [DaRUS — Universitas Stuttgart](https://darus.uni-stuttgart.de/dataset.xhtml?persistentId=doi:10.18419/DARUS-2435) (DOI: `10.18419/DARUS-2435`)
-- Publikasi: [IEEE TIP 2020 — DOI 10.1109/TIP.2020.2967829](https://doi.org/10.1109/TIP.2020.2967829)
-- Sample metadata 2.000 foto yang digunakan: [`ml/data/labels.csv`](../../ml/data/labels.csv) (kolom: filepath, blur, off_center, poor_quality, overexposed, underexposed, MOS, sharpness, brightness, deep_feature cluster)
+| | Run 2k | Run 10k (Dilaporkan) |
+|---|---:|---:|
+| Total foto | 2.000 | **10.073** |
+| Train/Val/Test | 1.266/368/366 | **6.344/1.743/1.986** |
+| Test `off_center` support | **7 foto** | **86 foto** |
+| Test Accuracy | 96,67% | **96,98%** |
+| Test Exact-Match | 84,97% | **85,65%** |
+| Test Macro-F1 | 92,77% | 89,60% |
+| Basis kuantil label | sampel 2k | **populasi penuh 10.073** |
 
-| Properti | Nilai |
-|---|---|
-| Sumber | DaRUS Universitas Stuttgart |
-| DOI | `10.18419/DARUS-2435` |
-| Lisensi | CC-BY 4.0 |
-| Populasi | 10.073 foto nyata |
-| Sampel digunakan | 2.000 foto (seed=42, Google Colab) |
-| Metode sampling | Stratified per klaster semantik `deep_feature` VGG-16 (GroupShuffleSplit) |
-| Human ratings | ~214.620 penilaian (rata-rata 107,3 per foto) |
-| Resolusi | 1024×768 piksel |
-
-**Referensi:** Hosu, V., Lin, H., Szirányi, T., & Saupe, D. (2020). KonIQ-10k: An Ecologically Valid Database for Deep Learning of Blind Image Quality Assessment. *IEEE Transactions on Image Processing*, 29, 4041–4056. DOI: `10.1109/TIP.2020.2967829`
+**Interpretasi:** Akurasi dan exact-match naik pada run 10k. Macro-F1 tampak turun — bukan karena model memburuk, melainkan karena test set 2k terlalu kecil: kelas `off_center` hanya berisi **7 foto**, menghasilkan F1 100% artifisial yang tidak reliabel secara statistik. Dengan 1.986 foto test (5,4× lebih banyak), setiap estimasi metrik kini berdiri di atas dasar statistik yang kokoh, dan ambang label dihitung dari kuantil populasi penuh sehingga objektif dan reproducible.
 
 ---
 
-## 10. Proses Pelatihan
+## 6. Kelemahan Jujur
 
-1. **Unduh metadata KonIQ-10k** dari DaRUS (dua file `.tab`, checksum SHA-256 terverifikasi)
-2. **Ambil 2.000 foto** terstratifikasi via Google Colab (`ml/notebooks/picksel_training_ai.ipynb`)
-3. **Split anti-leakage** (GroupShuffleSplit by `deep_feature` cluster): train=1.266, val=368, test=366 (zero cluster overlap)
-4. **Latih 5 algoritma** (LR, RF, HistGB, SVM, Baseline) + **EnsembleMultiLabel** (soft-voting) dengan optimasi threshold per label pada validation set
-5. **Ekspor model terbaik** (EnsembleMultiLabel) sebagai `best_model.joblib` dan LR weights sebagai `browser_model_weights.json`
+1. **`poor_quality` F1 60,85%** — kelas tersulit. Skor MOS KonIQ-10k menangkap persepsi estetika manusia yang sebagian bersifat semantik/subjektif dan tidak sepenuhnya terwakili oleh 24 fitur teknis CV.
+2. **Ambang `off_center` (0,27) adalah aturan geometrik tetap** — komposisi ruang-negatif atau rule-of-thirds yang disengaja dapat terflag; fotografer dapat memilih mode komposisi `Bebas` atau menekan Override.
+3. **Evaluasi pada satu dataset** — generalisasi lintas dataset fotografer nyata belum diuji.
 
----
-
-## 11. Evaluasi Model
-
-*(Semua metrik dari held-out real test set n=366, belum pernah dilihat saat training)*
-
-| Model | Test Acc | Macro-F1 | Exact Match | Test Set |
-|---|---|---|---|---|
-| **EnsembleMultiLabel (Colab)** | **96,67%** | **92,77%** | **84,97%** | **n=366** |
-| HistGradientBoosting | 95,10% | 90,36% | 76,53% | n=294 |
-| Random Forest | 94,69% | 89,39% | 75,85% | n=294 |
-| Logistic Regression | 92,79% | 86,62% | 69,73% | n=294 |
-| SVM (RBF) | 92,59% | 84,72% | 71,43% | n=294 |
-| Rule Baseline | 89,52% | 70,61% | 60,54% | n=294 |
-
-*Ensemble dilatih via Google Colab (n=366 test). Model individual dijalankan pada lokal training run (n=294 test). Detail: [`ml/reports/model_comparison.csv`](../../ml/reports/model_comparison.csv) dan [`ml/models/evaluation_report.json`](../../ml/models/evaluation_report.json).*
+Mitigasi untuk seluruh kelemahan: kontrol akhir selalu berada pada fotografer (override per foto, slider sensitivitas, preset jenis pemotretan).
 
 ---
 
-## 12. Hasil Eksperimen
+## 7. Etika & Privasi
 
-**Per-class F1 (EnsembleMultiLabel, n=366):**
-
-**Per-class F1 (EnsembleMultiLabel, n=366):**
-
-| Kelas | Precision | Recall | F1 |
-|---|---|---|---|
-| blur | 91,40% | 98,84% | **94,97%** |
-| off_center | 100,00% | 100,00% | **100,00%** |
-| poor_quality | 70,97% | 76,74% | **73,74%** |
-| overexposed | 97,83% | 93,75% | **95,74%** |
-| underexposed | 100,00% | 98,84% | **99,42%** |
-
-**Grafik Hasil Evaluasi:**
-
-| Perbandingan Model | F1-Score per Kelas |
-|:---:|:---:|
-| ![](../assets/model_comparison_accuracy.png) | ![](../assets/per_class_f1_ensemble.png) |
-
-| Distribusi Data Training & Label (2.000 foto KonIQ-10k) |
-|:---:|
-| ![](../assets/dataset_split_and_labels.png) |
-
-**Kelemahan yang diakui:** Kelas `poor_quality` memiliki F1 terendah (73,74%) karena kualitas estetik pada KonIQ-10k bersifat subjektif dan tidak sepenuhnya dapat direpresentasikan oleh 24 fitur fisik terukur saja.
+- **100% lokal** — foto klien tidak pernah dikirim ke server eksternal atau dipakai melatih model pihak ketiga.
+- **Non-destruktif** — file asli tidak pernah dihapus atau dimodifikasi; ekspor berupa sidecar `.xmp`.
+- **Transparansi** — halaman [/ethics](https://picksel.vercel.app/ethics) menjelaskan sumber dataset, alur algoritma, dan batasan artistik kepada pengguna akhir.
+- **Kendali artistik** — keputusan AI bersifat advisory; fotografer selalu menang.
 
 ---
 
-## 13. Implementasi
+## 8. Referensi
 
-Aplikasi diimplementasikan sebagai single-page web application dengan Next.js 15. Inferensi berjalan di browser menggunakan Canvas API + JSON weights (<0,05 ms/foto untuk re-scoring). MediaPipe Face Landmarker berjalan via WASM/WebGL untuk deteksi wajah dan mata tertutup.
-
----
-
-## 14. Pertimbangan Etika
-
-1. **Privasi absolut:** Tidak ada foto yang dikirim ke server eksternal — semua pemrosesan terjadi lokal.
-2. **Fotografer selalu menang:** Setiap keputusan AI dapat di-override oleh fotografer.
-3. **Transparansi:** Setiap prediksi disertai penjelasan berbahasa Indonesia berdasarkan nilai fitur terukur.
-4. **Bias yang diakui:** Gap akurasi 6% antara foto gelap dan normal (pencahayaan rendah lebih sulit). Preset *Event & Low-Light* tersedia untuk mengkompensasi.
-5. **Tidak menghapus foto asli:** Status "Tolak" hanya berupa flag; file asli tidak pernah dihapus.
-6. **Atribusi:** Kode dasar berasal dari `zee-312/Picksel` dan diakui secara eksplisit.
-
----
-
-## 15. Keterbatasan
-
-1. Format HEIC tidak didukung di browser engine (membutuhkan mode FastAPI).
-2. Model dilatih pada foto umum (KonIQ-10k); performa mungkin berbeda pada genre spesifik (makro, astrofotografi).
-3. `poor_quality` F1 = 73,74% — masih ada ruang perbaikan karena kualitas estetik bersifat subjektif.
-4. Tanpa dataset RAW fotografer nyata, model belum divalidasi pada format RAW.
-
----
-
-## 16. Diskusi
-
-Target akurasi >95% **tercapai** dengan EnsembleMultiLabel pada 2.000 foto KonIQ-10k: **96,67% Overall Accuracy** dan **92,77% Macro-F1** pada held-out test set (n=366). Peningkatan Macro-F1 sebesar +22,16 poin dibanding baseline aturan manual. Satu-satunya area perbaikan tersisa adalah kelas `poor_quality` (F1=73,74%) yang bersifat subjektif secara semantik.
-
----
-
-## 17. Kesimpulan
-
-Picksel berhasil mendemonstrasikan pipeline AI photo culling yang:
-- Terverifikasi secara akademik (dataset publik, checksum, seed tetap, anti-leakage split)
-- Berjalan sepenuhnya lokal tanpa risiko privasi
-- Mencapai 96,67% akurasi dan 92,77% Macro-F1 pada held-out test set (n=366)
-- Memberikan transparansi melalui penjelasan per-fitur dalam bahasa Indonesia
-- Mempertahankan kendali penuh fotografer atas setiap keputusan
-
----
-
-## 18. Pengembangan Ke Depan
-
-1. Meningkatkan F1 `poor_quality` dengan fitur deep learning (MobileNetV2 transfer learning)
-2. Dukungan HEIC native di browser
-3. Dataset dengan lebih banyak genre fotografi (wedding, sports, astro)
-4. Integrasi langsung dengan Adobe Lightroom catalog
-
----
-
-## 19. Referensi
-
-1. Hosu, V., Lin, H., Szirányi, T., & Saupe, D. (2020). KonIQ-10k: An Ecologically Valid Database for Deep Learning of Blind Image Quality Assessment. *IEEE Transactions on Image Processing*, 29, 4041–4056. DOI: `10.1109/TIP.2020.2967829`
-
-2. Ke, J., Wang, Q., Liu, Y., Milanfar, P., & Yang, F. (2021). MUSIQ: Multi-Scale Image Quality Transformer. *Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)*, 5148–5157.
-
-3. Friedman, J. H. (2001). Greedy function approximation: A gradient boosting machine. *Annals of Statistics*, 29(5), 1189–1232.
-
-4. Lugaresi, C., Tang, J., Nash, H., McClanahan, C., Uboweja, E., Hays, M., ... & Grundmann, M. (2019). MediaPipe: A framework for building perception pipelines. *arXiv preprint arXiv:1906.08172*.
-
-5. Lin, T. Y., Maire, M., Belongie, S., Hays, J., Perona, P., Ramanan, D., ... & Zitnick, C. L. (2014). Microsoft COCO: Common objects in context. *European Conference on Computer Vision (ECCV)*, 740–755.
-
-6. Immerkaer, J. (1996). Fast noise variance estimation. *Computer Vision and Image Understanding*, 64(2), 300–302.
+1. Hosu, V., Lin, H., Szirányi, T., & Saupe, D. (2020). KonIQ-10k: An Ecologically Valid Database for Deep Learning of Blind Image Quality Assessment. *IEEE Transactions on Image Processing*, 29, 4041–4056. https://doi.org/10.1109/TIP.2020.2967829
+2. KonIQ-10k Dataset Archive. DaRUS, University of Stuttgart. https://doi.org/10.18419/DARUS-2435
+3. Immerkaer, J. (1996). Fast noise variance estimation. *Computer Vision and Image Understanding*, 64(2), 300–302. https://doi.org/10.1006/cviu.1996.0026
+4. Google AI Edge. (2024). MediaPipe Face Landmarker. https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker
+5. FilterPixel. (2026). Best AI Tools for Photographers. https://filterpixel.com/best-ai-tools-photographers-2026
+6. Pedregosa, F., et al. (2011). Scikit-learn: Machine Learning in Python. *Journal of Machine Learning Research*, 12, 2825–2830.

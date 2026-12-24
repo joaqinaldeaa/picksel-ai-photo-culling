@@ -1,0 +1,13 @@
+{
+  "seed": 42,
+  "dataset": "KonIQ-10k",
+  "n_target_photos": 10073,
+  "train_ratio": 0.6,
+  "val_ratio": 0.2,
+  "test_ratio": 0.2,
+  "group_split_key": "deep_feature",
+  "label_threshold": 0.5,
+  "models_trained": ["logistic_regression", "random_forest", "hist_gradient_boosting", "svm_rbf", "ensemble"],
+  "best_model": "ensemble",
+  "thresholds": [0.52, 0.46, 0.50, 0.54, 0.52]
+}
