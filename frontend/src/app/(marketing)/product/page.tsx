@@ -88,7 +88,7 @@ export default function ProductPage() {
               <p className="text-sm text-[var(--ink-muted)] leading-relaxed">
                 A Logistic Regression model exported as JSON weights runs directly in the browser
                 using JavaScript. No server required — photos are never uploaded anywhere.
-                Works offline. Processing speed depends on your device's CPU.
+                Works offline. Processing speed depends on your device&apos;s CPU.
               </p>
             </div>
             <div className="bg-[var(--ivory)] rounded-sm p-7">
