@@ -166,7 +166,7 @@ export interface UploadBatchResult {
 }
 
 export const DEFAULT_THRESHOLDS: ThresholdSettings = {
-  blur: 0.46,          // v6: stricter — lapSub 22 midpoint, 1.4x native cap
+  blur: 0.52,          // v7: aligned with Colab trained threshold (blur recall=98.84% @ 0.52)
   off_center: 0.55,
   poor_quality: 0.60,
   overexposed: 0.72,
@@ -198,7 +198,7 @@ export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetCo
     shortDesc: "Ketat pada mata tertutup & burst pose; longgar pada komposisi kreatif.",
     compositionMode: "free",
     duplicateThreshold: 15,
-    thresholds: { blur: 0.46, off_center: 0.72, poor_quality: 0.65, overexposed: 0.78, underexposed: 0.65 },
+    thresholds: { blur: 0.52, off_center: 0.72, poor_quality: 0.65, overexposed: 0.78, underexposed: 0.65 },
   },
   portrait: {
     id: "portrait",

@@ -12,6 +12,7 @@ interface PickselLogoProps {
  * Picksel "Optical Aperture-Pixel" bespoke brand mark.
  * Open viewfinder corner brackets framing a 2x2 pixel matrix with an elevated
  * Optical Vermilion picked pixel — encodes Pick + Pixel + Camera without a generic letter.
+ * Wordmark uses Bungee (--font-display) to match landing page vintage Fallout aesthetic.
  */
 export function PickselLogo({
   theme = "dark",
@@ -20,12 +21,13 @@ export function PickselLogo({
   subtitle,
   className,
 }: PickselLogoProps) {
-  const ink = theme === "light" ? "#161513" : "#F4F1EA";
-  const accent = theme === "light" ? "#D94B26" : "#E05A34";
-  const subColor = theme === "light" ? "text-[#6E6960]" : "text-[#8E8880]";
+  const ink = theme === "light" ? "#161513" : "#E5B95E";
+  const accent = theme === "light" ? "#D94B26" : "#B9633C";
+  const wordColor = theme === "light" ? "#161513" : "#E5B95E";
+  const subColor = theme === "light" ? "#6E6960" : "rgba(180,154,98,0.6)";
 
   return (
-    <span className={`inline-flex items-center gap-2.5 select-none ${className ?? ""}`}>
+    <span className={`inline-flex items-center gap-2 select-none ${className ?? ""}`}>
       <svg
         width={size}
         height={size}
@@ -49,14 +51,29 @@ export function PickselLogo({
       {showWordmark && (
         <span className="flex flex-col leading-none">
           <span
-            className={`font-serif text-[20px] tracking-tight ${
-              theme === "light" ? "text-[#161513]" : "text-[#F4F1EA]"
-            }`}
+            style={{
+              fontFamily: "var(--font-display, 'Bungee', Georgia, serif)",
+              fontSize: `${Math.round(size * 0.72)}px`,
+              letterSpacing: "0.06em",
+              textTransform: "uppercase",
+              color: wordColor,
+              lineHeight: 1,
+              textShadow: theme === "dark" ? "0 0 12px rgba(229,185,94,0.25)" : "none",
+            }}
           >
-            picksel
+            Picksel
           </span>
           {subtitle && (
-            <span className={`mt-0.5 font-mono text-[9px] uppercase tracking-[0.14em] ${subColor}`}>
+            <span
+              style={{
+                marginTop: "2px",
+                fontFamily: "var(--font-mono, monospace)",
+                fontSize: "8px",
+                textTransform: "uppercase",
+                letterSpacing: "0.14em",
+                color: subColor,
+              }}
+            >
               {subtitle}
             </span>
           )}

@@ -144,7 +144,7 @@ export default function WorkspacePage() {
   return (
     <div
       style={isDarkroom ? { background: "#11100F", color: "rgba(220,210,185,0.9)" } : undefined}
-      className={!isDarkroom ? "min-h-screen bg-paper-canvas text-paper-ink" : "min-h-screen"}
+      className={!isDarkroom ? "min-h-screen bg-paper-canvas text-paper-ink" : `min-h-screen${isDarkroom ? " darkroom-crt" : ""}`}
     >
       {/* Top Studio Bar */}
       <header
@@ -165,7 +165,11 @@ export default function WorkspacePage() {
               onClick={handleNewSession}
               className="shrink-0 text-left focus:outline-none"
             >
-              <PickselLogo theme={isDarkroom ? "dark" : "light"} size={24} />
+              <PickselLogo
+                theme={isDarkroom ? "dark" : "light"}
+                size={24}
+                subtitle={isDarkroom ? "AI CULLING LAB" : undefined}
+              />
             </button>
 
             <Link

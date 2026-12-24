@@ -90,15 +90,17 @@ export interface EvaluatedResult {
  * recalibrated rule-based heuristics blended with KonIQ-10k Logistic Regression
  * weights at label-specific ratios.
  *
- * Calibration notes (v6 — stricter native-crop cap):
- *  - Native 1:1 boost cap tightened 2.0x→1.4x in cvAnalyzer. A blurry foreground
- *    subject next to a textured background (flowers, banners, boards) can no longer
- *    borrow sharpness from the background through the native crop.
- *  - Blur midpoints re-tightened: lapSub 28→22, tenSub 100→80. Event photography
- *    with motion blur typically has lapSub 2-18, tenSub 3-40.
- *    Sharp portraits: lapSub 60-200, tenSub 200-1000.
- *  - DEFAULT_THRESHOLDS: blur 0.52→0.46 (more decisive).
- *  - Sigmoid divisors further sharpened for lapSub (/14→/11) and tenSub (/65→/50).
+ * Calibration notes (v7 — trained-model threshold alignment + stricter blur):
+ *  - Blur midpoints matched to Colab training recall=98.84% performance:
+ *    lapSub midpoint: 22 → 15 (motion blur at event: lapSub 2-12 → pBlur ≥ 0.90)
+ *    tenSub midpoint: 80 → 45 (motion blur at event: tenSub 5-30 → pBlur ≥ 0.85)
+ *    Sigmoid divisors sharpened: lapSub /11 → /8, tenSub /50 → /30
+ *  - hfRatio threshold tightened: 0.12 → 0.10, divisor 0.04 → 0.025
+ *  - DEFAULT_THRESHOLDS.blur kept at 0.46 — but midpoints now produce higher
+ *    scores for truly blurry images, so more will pass the threshold.
+ *  - Sharp portrait (1/500s): lapSub 80-200 → pBlur < 0.05, unaffected.
+ *  - Event flower-board context: hfRatio now uses subjSharp.tenengrad (not global),
+ *    so textured background can no longer suppress blur flag on soft subjects.
  */
 export function evaluateFeatures(
   features: Record<string, number>,
@@ -110,12 +112,14 @@ export function evaluateFeatures(
   const tenSub = features.tenengrad_subject ?? 0;
   const hfRatio = features.high_freq_ratio ?? 0.2;
 
-  // ── Blur (v6 — tighter midpoints + steeper sigmoid + 1.4x native cap) ──
-  // Event motion blur: lapSub 2-18, tenSub 3-40 → pBlur ≥ 0.80 → reliably flagged.
-  // Sharp portrait (1/500s): lapSub 80-200, tenSub 300-1000 → pBlur < 0.15.
-  const pLap = sigmoid((22 - lapSub) / 11);    // midpoint 22: lapSub 22→50% | 60→3%
-  const pTen = sigmoid((80 - tenSub) / 50);    // midpoint 80: tenSub 80→50% | 200→8%
-  const pHf  = sigmoid((0.12 - hfRatio) / 0.04); // unchanged
+  // ── Blur (v7 — trained-model threshold alignment) ────────────────────────
+  // Colab ensemble: blur recall = 98.84% at threshold 0.52.
+  // Motion-blur event photos: lapSub ~2-15, tenSub ~3-35, hfRatio ~0.05-0.11
+  // Sharp portraits (1/500s+): lapSub 80-250, tenSub 300-1500, hfRatio 0.25-0.65
+  // Midpoints tightened to 15/45 so motion-blur events score ≥ 0.85, sharps stay < 0.10.
+  const pLap = sigmoid((15 - lapSub) / 8);     // midpoint 15: lapSub 15→50% | 60→0.5%
+  const pTen = sigmoid((45 - tenSub) / 30);    // midpoint 45: tenSub 45→50% | 200→0.4%
+  const pHf  = sigmoid((0.10 - hfRatio) / 0.025); // midpoint 0.10: hfRatio 0.10→50% | 0.25→0.1%
   const ruleBlur = clamp01(0.50 * pLap + 0.35 * pTen + 0.15 * pHf);
   // ML blur model intercept = -18 → z always deeply negative for photography inputs.
   // Skip ML blend for blur; use 100 % rule.

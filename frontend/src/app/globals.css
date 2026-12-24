@@ -613,3 +613,80 @@ details[open] .acc-body { animation: acc-open 220ms ease; }
   .page-transition-wrapper::after { display: none; }
   .page-enter { animation: none; opacity: 1; transform: none; filter: none; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DARKROOM / WORKSPACE VINTAGE FALLOUT EXTRAS  (v7)
+   Applied inside ReviewWorkspace & workspace/page.tsx
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Phosphor amber glow for active/focused elements */
+@keyframes phosphor-pulse {
+  0%, 100% { text-shadow: 0 0 6px rgba(229,185,94,0.3), 0 0 12px rgba(229,185,94,0.1); }
+  50%       { text-shadow: 0 0 10px rgba(229,185,94,0.6), 0 0 20px rgba(229,185,94,0.2); }
+}
+.phosphor-active {
+  animation: phosphor-pulse 2.4s ease-in-out infinite;
+}
+
+/* CRT scanline overlay — stronger version for the whole darkroom page */
+.darkroom-crt::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 999;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 3px,
+    rgba(0,0,0,0.055) 3px,
+    rgba(0,0,0,0.055) 4px
+  );
+}
+
+/* Amber phosphor glow on ws-label */
+.ws-label {
+  color: rgba(229,185,94,0.85);
+  text-shadow: 0 0 10px rgba(229,185,94,0.4), 0 0 20px rgba(229,185,94,0.1);
+}
+
+/* Film-strip frame border for darkroom contact sheet cards */
+.film-strip-card {
+  position: relative;
+}
+.film-strip-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  border: 1px solid rgba(180,154,98,0.12);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.6);
+}
+
+/* Burst pick glow */
+.burst-pick-glow {
+  box-shadow: 0 0 0 1px rgba(77,129,126,0.6), 0 0 12px rgba(77,129,126,0.25) !important;
+}
+
+/* Keyboard shortcut chips */
+.kbd-chip {
+  display: inline-block;
+  font-family: var(--font-mono, monospace);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 2px;
+  border: 1px solid rgba(140,117,68,0.4);
+  background: rgba(255,255,255,0.04);
+  color: rgba(180,154,98,0.65);
+}
+
+/* Darkroom section divider rule */
+.darkroom-rule {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(180,154,98,0.3), transparent);
+  border: none;
+  margin: 0;
+}
+
