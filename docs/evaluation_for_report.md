@@ -76,7 +76,7 @@ We ran the same pipeline twice on KonIQ-10k:
 | Test Exact-Match | 84,97% | **85,65%** |
 | Label quantiles from | 2k sample (biased) | **Full 10k population** |
 
-**Key insight:** The 2k run shows Macro-F1 92.77% — inflated by the tiny `off_center` test set (n=7) giving an artificial F1=100%. The 10k run with n=86 for `off_center` is statistically reliable. The drop in Macro-F1 is a correction, not regression.
+**Key insight:** The 2k run shows Macro-F1 92,77% — inflated by the tiny `off_center` test set (n=7) giving an artificial F1=100%. The 10k run with n=86 for `off_center` is statistically reliable. The drop in Macro-F1 is a correction, not regression.
 
 ---
 
