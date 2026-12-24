@@ -415,7 +415,6 @@ export default function HomePage() {
                 delay={(i % 3) + 1}
               >
                 <div className="mb-4 inline-flex h-9 w-9 items-center justify-center rounded-[6px] bg-paper-100 text-vermilion-500">
-                  {/* Fixed icon size using h-[18px] w-[18px] — Tailwind h-4.5 doesn't exist */}
                   <feat.icon className="h-[18px] w-[18px]" />
                 </div>
                 <h3 className="mb-2 font-mono text-[13px] font-medium text-paper-ink">{feat.label}</h3>
