@@ -52,7 +52,7 @@ export default function PrivacyPage() {
             <p>The application uses no third-party analytics, advertising, or tracking services.
             The deployed website is hosted on Vercel, which may collect standard server access
             logs (IP address, request path, timestamp) as part of its infrastructure operation.
-            These logs are subject to Vercel's own privacy policy and are not shared with the
+            These logs are subject to Vercel&apos;s own privacy policy and are not shared with the
             Picksel project.</p>
           </div>
 
