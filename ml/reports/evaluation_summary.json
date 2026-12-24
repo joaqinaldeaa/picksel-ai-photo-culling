@@ -1,124 +1,51 @@
 {
-  "test_samples": 366,
-  "test_real_only_verified": true,
+  "dataset": "KonIQ-10k (CC-BY 4.0)",
+  "dataset_doi": "10.18419/DARUS-2435",
+  "n_total_photos": 10073,
+  "train_samples": 6344,
+  "val_samples": 1743,
+  "test_samples": 1986,
+  "group_split_key": "deep_feature",
+  "seed": 42,
   "best_model": "ensemble",
-  "top_test_model": "ensemble",
-  "best_overall_accuracy": 0.9667,
-  "best_macro_f1": 0.9277,
+  "test_overall_accuracy": 0.9698,
+  "test_exact_match_accuracy": 0.8565,
+  "test_macro_f1": 0.896,
   "meets_85pct_target": true,
-  "model_comparison": [
-    {
-      "model_name": "ensemble",
-      "model_version": "ensemble_v1",
-      "overall_accuracy": 0.9667,
-      "macro_f1": 0.9277,
-      "exact_match_accuracy": 0.8497,
-      "test_samples": 366,
-      "training_source": "Google Colab (ml/notebooks/picksel_training_ai.ipynb)"
+  "val_per_model": {
+    "logistic_regression": {"val_accuracy": 0.9235, "val_macro_f1": 0.7678},
+    "random_forest": {"val_accuracy": 0.9702, "val_macro_f1": 0.8609},
+    "hist_gradient_boosting": {"val_accuracy": 0.9619, "val_macro_f1": 0.8620},
+    "svm_rbf": {"val_accuracy": 0.9546, "val_macro_f1": 0.7532},
+    "ensemble": {"val_accuracy": 0.9665, "val_macro_f1": 0.8649}
+  },
+  "test_per_class": {
+    "blur": {"precision": 0.9293, "recall": 0.9396, "f1": 0.9344, "accuracy": 0.9758, "support": 364},
+    "off_center": {"precision": 0.9773, "recall": 1.0, "f1": 0.9885, "accuracy": 0.999, "support": 86},
+    "poor_quality": {"precision": 0.6404, "recall": 0.5797, "f1": 0.6085, "accuracy": 0.8892, "support": 295},
+    "overexposed": {"precision": 0.9453, "recall": 0.9664, "f1": 0.9557, "accuracy": 0.9879, "support": 268},
+    "underexposed": {"precision": 0.9953, "recall": 0.9907, "f1": 0.993, "accuracy": 0.997, "support": 432}
+  },
+  "comparison_2k_vs_10k": {
+    "run_2k": {
+      "n_total": 2000,
+      "train": 1266,
+      "val": 368,
+      "test": 366,
+      "test_accuracy": 0.9667,
+      "test_macro_f1": 0.9277,
+      "test_exact_match": 0.8497,
+      "note": "off_center test support only 7 — F1 100% is not statistically reliable"
     },
-    {
-      "model_name": "hist_gradient_boosting",
-      "model_version": "hist_gradient_boosting_v1",
-      "overall_accuracy": 0.951,
-      "macro_f1": 0.9036,
-      "exact_match_accuracy": 0.7653,
-      "test_samples": 294,
-      "note": "component of ensemble; metrics from local training run"
-    },
-    {
-      "model_name": "random_forest",
-      "model_version": "random_forest_v1",
-      "overall_accuracy": 0.9469,
-      "macro_f1": 0.8939,
-      "exact_match_accuracy": 0.7585,
-      "test_samples": 294,
-      "note": "component of ensemble; metrics from local training run"
-    },
-    {
-      "model_name": "logistic_regression",
-      "model_version": "logistic_regression_v1",
-      "overall_accuracy": 0.9279,
-      "macro_f1": 0.8662,
-      "exact_match_accuracy": 0.6973,
-      "test_samples": 294,
-      "note": "component of ensemble; weights exported for browser engine"
-    },
-    {
-      "model_name": "svm_rbf",
-      "model_version": "svm_rbf_v1",
-      "overall_accuracy": 0.9259,
-      "macro_f1": 0.8472,
-      "exact_match_accuracy": 0.7143,
-      "test_samples": 294,
-      "note": "component of ensemble; metrics from local training run"
-    },
-    {
-      "model_name": "baseline_rule",
-      "model_version": "baseline_rule_v1",
-      "overall_accuracy": 0.8952,
-      "macro_f1": 0.7061,
-      "exact_match_accuracy": 0.6054,
-      "test_samples": 294,
-      "note": "explainable rule-based baseline (no ML)"
+    "run_10k": {
+      "n_total": 10073,
+      "train": 6344,
+      "val": 1743,
+      "test": 1986,
+      "test_accuracy": 0.9698,
+      "test_macro_f1": 0.896,
+      "test_exact_match": 0.8565,
+      "note": "full population, all estimates statistically reliable"
     }
-  ],
-  "confusion_matrices": {
-    "blur": [
-      [
-        205,
-        3
-      ],
-      [
-        6,
-        80
-      ]
-    ],
-    "off_center": [
-      [
-        240,
-        0
-      ],
-      [
-        0,
-        54
-      ]
-    ],
-    "poor_quality": [
-      [
-        188,
-        29
-      ],
-      [
-        28,
-        49
-      ]
-    ],
-    "overexposed": [
-      [
-        251,
-        4
-      ],
-      [
-        0,
-        39
-      ]
-    ],
-    "underexposed": [
-      [
-        212,
-        0
-      ],
-      [
-        2,
-        80
-      ]
-    ]
-  },
-  "artifacts": {
-    "model_comparison_csv": "/sessions/jolly-vibrant-brahmagupta1943ba/mnt/outputs/Picksel-Workspace/working-project/Picksel/ml/reports/model_comparison.csv",
-    "per_class_metrics_csv": "/sessions/jolly-vibrant-brahmagupta1943ba/mnt/outputs/Picksel-Workspace/working-project/Picksel/ml/reports/per_class_metrics.csv",
-    "model_comparison_png": "/sessions/jolly-vibrant-brahmagupta1943ba/mnt/outputs/Picksel-Workspace/working-project/Picksel/ml/reports/model_comparison.png",
-    "confusion_matrices_png": "/sessions/jolly-vibrant-brahmagupta1943ba/mnt/outputs/Picksel-Workspace/working-project/Picksel/ml/reports/confusion_matrices_hist_gradient_boosting.png"
-  },
-  "meets_95pct_target": true
+  }
 }
