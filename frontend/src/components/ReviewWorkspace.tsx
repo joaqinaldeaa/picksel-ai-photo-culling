@@ -1134,8 +1134,20 @@ export function ReviewWorkspace({
                             </div>
                           </div>
                           <div className="mt-0.5 flex items-center justify-between gap-1 font-mono text-[8px]">
-                            <span style={{ color: isPending ? "rgba(140,117,68,0.4)" : isError ? "#E57A50" : catColor, fontWeight: 700, letterSpacing: "0.08em" }}>
-                              {isPending ? "PROSES" : isError ? "GAGAL" : (GROUP_LABELS[item.effectiveCategory as GroupKey] ?? item.effectiveCategory).toUpperCase()}
+                            <span style={{
+                              color: isPending ? "rgba(140,117,68,0.4)"
+                                : isError ? "#E57A50"
+                                : item.decision.status === "reject" ? "#E57A50"
+                                : item.decision.status === "keep" ? "#7BD0A2"
+                                : catColor,
+                              fontWeight: 700,
+                              letterSpacing: "0.08em",
+                            }}>
+                              {isPending ? "PROSES"
+                                : isError ? "GAGAL"
+                                : item.decision.status === "reject" ? "TOLAK"
+                                : item.decision.status === "keep" ? "SIMPAN"
+                                : (GROUP_LABELS[item.effectiveCategory as GroupKey] ?? item.effectiveCategory).toUpperCase()}
                             </span>
                             <span className="truncate" style={{ color: "rgba(120,110,80,0.8)" }}>
                               {item.exifSummary || (item.qualityScore ? `${item.qualityScore.toFixed(0)}` : "")}
