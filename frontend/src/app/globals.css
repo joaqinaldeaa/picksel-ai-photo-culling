@@ -501,3 +501,85 @@ details[open] .acc-body { animation: acc-open 220ms ease; }
 
 /* ── Warm-white override so existing bg-white panels become paper ───────────── */
 .bg-white { background-color: var(--paper-white); }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   FALLOUT VINTAGE PAGE TRANSITION
+   Three-phase: static-noise flicker → scan-line sweep → content rise
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Phase 1 — CRT static noise flicker (brief, ~160ms) */
+@keyframes crt-static {
+  0%   { opacity: 0; }
+  8%   { opacity: 0.9; }
+  16%  { opacity: 0.3; }
+  24%  { opacity: 0.85; }
+  36%  { opacity: 0.15; }
+  48%  { opacity: 0.7; }
+  60%  { opacity: 0.1; }
+  72%  { opacity: 0.55; }
+  86%  { opacity: 0.05; }
+  100% { opacity: 0; }
+}
+
+/* Phase 2 — scan line sweeping top→bottom over the content */
+@keyframes crt-sweep {
+  0%   { top: -8%;  opacity: 1; }
+  80%  { top: 108%; opacity: 1; }
+  100% { top: 108%; opacity: 0; }
+}
+
+/* Phase 3 — content itself fades + rises from slight vertical offset */
+@keyframes pip-boy-enter {
+  0%   { opacity: 0;   transform: translateY(14px) scale(0.994); filter: brightness(0.4) saturate(0.5); }
+  25%  { opacity: 0.5; transform: translateY(8px)  scale(0.997); filter: brightness(0.75) saturate(0.75); }
+  65%  { opacity: 0.9; transform: translateY(2px)  scale(0.999); filter: brightness(0.95) saturate(0.95); }
+  100% { opacity: 1;   transform: none;             filter: none; }
+}
+
+/* Wrapper applied by template.tsx — positions overlay children correctly */
+.page-transition-wrapper {
+  position: relative;
+}
+
+/* Static noise overlay — tiny SVG fractalNoise tile tinted charcoal/amber */
+.page-transition-wrapper::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.72' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s)' opacity='0.85'/%3E%3C/svg%3E");
+  background-color: rgba(39, 41, 35, 0.92);
+  mix-blend-mode: normal;
+  animation: crt-static 0.22s cubic-bezier(0.4,0,0.6,1) both;
+}
+
+/* Scan line sweep — amber horizontal bar */
+.page-transition-wrapper::after {
+  content: "";
+  position: fixed;
+  left: 0; right: 0;
+  height: 3px;
+  z-index: 9001;
+  pointer-events: none;
+  background: linear-gradient(90deg,
+    transparent 0%,
+    rgba(180,154,98,0.4) 15%,
+    rgba(229,185,94,0.9) 50%,
+    rgba(180,154,98,0.4) 85%,
+    transparent 100%
+  );
+  box-shadow: 0 0 18px 4px rgba(229,185,94,0.5), 0 0 60px 12px rgba(229,185,94,0.15);
+  animation: crt-sweep 0.42s 0.08s cubic-bezier(0.4,0,0.2,1) both;
+}
+
+/* The actual page content gets the pip-boy entrance */
+.page-enter {
+  animation: pip-boy-enter 0.55s 0.14s cubic-bezier(0.22,0.61,0.36,1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-transition-wrapper::before,
+  .page-transition-wrapper::after { display: none; }
+  .page-enter { animation: none; opacity: 1; transform: none; filter: none; }
+}

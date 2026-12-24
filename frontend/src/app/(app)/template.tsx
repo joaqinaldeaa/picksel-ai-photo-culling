@@ -3,5 +3,9 @@ export default function AppTemplate({
 }: {
   children: React.ReactNode;
 }) {
-  return <div className="page-enter">{children}</div>;
+  return (
+    <div className="page-transition-wrapper">
+      <div className="page-enter">{children}</div>
+    </div>
+  );
 }

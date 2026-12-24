@@ -82,8 +82,22 @@ function openDb(): Promise<IDBDatabase> {
         blobs.createIndex("by_session", "sessionId", { unique: false });
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error("Gagal membuka IndexedDB lokal."));
+    req.onsuccess = () => {
+      const db = req.result;
+      // If browser closes the connection (e.g. version bump from another tab)
+      // reset the promise so the next call re-opens cleanly.
+      db.onclose = () => { dbPromise = null; };
+      db.onerror = () => { dbPromise = null; };
+      resolve(db);
+    };
+    req.onerror = () => {
+      dbPromise = null;
+      reject(req.error ?? new Error("Gagal membuka IndexedDB lokal."));
+    };
+    req.onblocked = () => {
+      // Another tab holds an older version — reset and let the caller retry.
+      dbPromise = null;
+    };
   });
   return dbPromise;
 }
@@ -98,9 +112,32 @@ function reqToPromise<T>(req: IDBRequest<T>): Promise<T> {
 function txComplete(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error ?? new Error("Transaksi IndexedDB dibatalkan."));
+    tx.onerror = () => {
+      // Reset DB promise so the next caller re-opens; avoids "stuck" connection.
+      dbPromise = null;
+      reject(tx.error);
+    };
+    tx.onabort = () => {
+      // Browser aborted the transaction (quota, lock contention, tab visibility).
+      // Reset so the next openDb() call gets a fresh connection.
+      dbPromise = null;
+      reject(tx.error ?? new Error("Transaksi IndexedDB dibatalkan. Coba lagi."));
+    };
   });
+}
+
+/** Wraps an IndexedDB operation with one automatic retry on transaction abort. */
+async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("dibatalkan") || msg.includes("aborted") || msg.includes("QuotaExceeded")) {
+      dbPromise = null; // force fresh connection
+      return fn();     // retry once
+    }
+    throw err;
+  }
 }
 
 function makeUuid(prefix = ""): string {
@@ -136,9 +173,11 @@ export async function idbCreateSession(
     engine: "browser",
     usesFolderHandles,
   };
-  const tx = db.transaction(SESSIONS_STORE, "readwrite");
-  tx.objectStore(SESSIONS_STORE).put(record);
-  await txComplete(tx);
+  await withRetry(async () => {
+    const tx = db.transaction(SESSIONS_STORE, "readwrite");
+    tx.objectStore(SESSIONS_STORE).put(record);
+    await txComplete(tx);
+  });
   return record;
 }
 
@@ -159,64 +198,76 @@ export async function idbGetSession(sessionId: string): Promise<SessionRecord | 
 }
 
 export async function idbPutSession(session: SessionRecord): Promise<void> {
-  const db = await openDb();
-  const tx = db.transaction(SESSIONS_STORE, "readwrite");
-  tx.objectStore(SESSIONS_STORE).put(session);
-  await txComplete(tx);
+  return withRetry(async () => {
+    const db = await openDb();
+    const tx = db.transaction(SESSIONS_STORE, "readwrite");
+    tx.objectStore(SESSIONS_STORE).put(session);
+    await txComplete(tx);
+  });
 }
 
 export async function idbDeleteSession(sessionId: string): Promise<void> {
-  const db = await openDb();
-  const tx = db.transaction([SESSIONS_STORE, PHOTO_META_STORE, PHOTO_BLOBS_STORE], "readwrite");
-  tx.objectStore(SESSIONS_STORE).delete(sessionId);
+  return withRetry(async () => {
+    const db = await openDb();
+    const tx = db.transaction([SESSIONS_STORE, PHOTO_META_STORE, PHOTO_BLOBS_STORE], "readwrite");
+    tx.objectStore(SESSIONS_STORE).delete(sessionId);
 
-  const metaIdx = tx.objectStore(PHOTO_META_STORE).index("by_session");
-  const metaKeys = await reqToPromise(metaIdx.getAllKeys(sessionId));
-  const metaStore = tx.objectStore(PHOTO_META_STORE);
-  for (const key of metaKeys) metaStore.delete(key);
+    const metaIdx = tx.objectStore(PHOTO_META_STORE).index("by_session");
+    const metaKeys = await reqToPromise(metaIdx.getAllKeys(sessionId));
+    const metaStore = tx.objectStore(PHOTO_META_STORE);
+    for (const key of metaKeys) metaStore.delete(key);
 
-  const blobIdx = tx.objectStore(PHOTO_BLOBS_STORE).index("by_session");
-  const blobKeys = await reqToPromise(blobIdx.getAllKeys(sessionId));
-  const blobStore = tx.objectStore(PHOTO_BLOBS_STORE);
-  for (const key of blobKeys) blobStore.delete(key);
+    const blobIdx = tx.objectStore(PHOTO_BLOBS_STORE).index("by_session");
+    const blobKeys = await reqToPromise(blobIdx.getAllKeys(sessionId));
+    const blobStore = tx.objectStore(PHOTO_BLOBS_STORE);
+    for (const key of blobKeys) blobStore.delete(key);
 
-  await txComplete(tx);
+    await txComplete(tx);
+  });
 }
 
 export async function idbPutPhotoMeta(photo: StoredLocalPhotoMeta): Promise<void> {
-  const db = await openDb();
-  const tx = db.transaction(PHOTO_META_STORE, "readwrite");
-  tx.objectStore(PHOTO_META_STORE).put(photo);
-  await txComplete(tx);
+  return withRetry(async () => {
+    const db = await openDb();
+    const tx = db.transaction(PHOTO_META_STORE, "readwrite");
+    tx.objectStore(PHOTO_META_STORE).put(photo);
+    await txComplete(tx);
+  });
 }
 
 export async function idbPutPhotoMetasBatch(photos: StoredLocalPhotoMeta[]): Promise<void> {
   if (photos.length === 0) return;
-  const db = await openDb();
-  const tx = db.transaction(PHOTO_META_STORE, "readwrite");
-  const store = tx.objectStore(PHOTO_META_STORE);
-  for (const p of photos) store.put(p);
-  await txComplete(tx);
+  return withRetry(async () => {
+    const db = await openDb();
+    const tx = db.transaction(PHOTO_META_STORE, "readwrite");
+    const store = tx.objectStore(PHOTO_META_STORE);
+    for (const p of photos) store.put(p);
+    await txComplete(tx);
+  });
 }
 
 export async function idbPutPhotoBlobsBatch(blobs: StoredLocalPhotoBlobs[]): Promise<void> {
   if (blobs.length === 0) return;
-  const db = await openDb();
-  const tx = db.transaction(PHOTO_BLOBS_STORE, "readwrite");
-  const store = tx.objectStore(PHOTO_BLOBS_STORE);
-  for (const b of blobs) store.put(b);
-  await txComplete(tx);
+  return withRetry(async () => {
+    const db = await openDb();
+    const tx = db.transaction(PHOTO_BLOBS_STORE, "readwrite");
+    const store = tx.objectStore(PHOTO_BLOBS_STORE);
+    for (const b of blobs) store.put(b);
+    await txComplete(tx);
+  });
 }
 
 export async function idbPutPhotoThumb(photoId: string, thumbBlob: Blob): Promise<void> {
-  const db = await openDb();
-  const tx = db.transaction(PHOTO_BLOBS_STORE, "readwrite");
-  const store = tx.objectStore(PHOTO_BLOBS_STORE);
-  const existing = await reqToPromise(store.get(photoId) as IDBRequest<StoredLocalPhotoBlobs | undefined>);
-  if (existing) {
-    store.put({ ...existing, thumbBlob });
-  }
-  await txComplete(tx);
+  return withRetry(async () => {
+    const db = await openDb();
+    const tx = db.transaction(PHOTO_BLOBS_STORE, "readwrite");
+    const store = tx.objectStore(PHOTO_BLOBS_STORE);
+    const existing = await reqToPromise(store.get(photoId) as IDBRequest<StoredLocalPhotoBlobs | undefined>);
+    if (existing) {
+      store.put({ ...existing, thumbBlob });
+    }
+    await txComplete(tx);
+  });
 }
 
 export async function idbGetPhotoMeta(photoId: string): Promise<StoredLocalPhotoMeta | null> {
