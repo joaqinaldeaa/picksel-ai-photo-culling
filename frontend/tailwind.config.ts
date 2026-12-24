@@ -1,1 +1,77 @@
-aW1wb3J0IHR5cGUgeyBDb25maWcgfSBmcm9tICJ0YWlsd2luZGNzcyI7Cgpjb25zdCBjb25maWc6IENvbmZpZyA9IHsKICBkYXJrTW9kZTogImNsYXNzIiwKICBjb250ZW50OiBbCiAgICAiLi9zcmMvcGFnZXMvKiovKi57anMsdHMsanN4LHRzeCxtZHh9IiwKICAgICIuL3NyYy9jb21wb25lbnRzLyoqLyoue2pzLHRzLGpzeCx0c3gsbWR4fSIsCiAgICAiLi9zcmMvYXBwLyoqLyoue2pzLHRzLGpzeCx0c3gsbWR4fSIsCiAgXSwKICB0aGVtZTogewogICAgZXh0ZW5kOiB7CiAgICAgIGZvbnRGYW1pbHk6IHsKICAgICAgICBzYW5zOiAgICBbInZhcigtLWZvbnQtc2Fucyki,ICAgICJJbnRlciIsICItYXBwbGUtc3lzdGVtIiwgInNhbnMtc2VyaWYiXSwKICAgICAgICBzZXJpZjogICBbInZhcigtLWZvbnQtc2VyaWYpIiwgICAiR2VvcmdpYSIsICJDYW1icmlhIiwgInNlcmlmIl0sCiAgICAgICAgZGlzcGxheTogWyJ2YXIoLS1mb250LWRpc3BsYXkpIiwgInZhcigtLWZvbnQtc2VyaWYpIiwgIkdlb3JnaWEiLCAic2VyaWYiXSwKICAgICAgICBtb25vOiAgICBbInZhcigtLWZvbnQtbW9ubyikiLCAgICJDb25zb2xhcyIsICJ1aS1tb25vc3BhY2UiLCAibW9ub3NwYWNlIl0sCiAgICAgIH0sCiAgICAgIGNvbG9yczogewogICAgICAgIHBhcGVyOiB7IDUwOiAiI0ZGRkZGRiIsIDEwMDogIiNGNUYxRTkiLCAyMDA6ICIjRURFN0RBIiwgMzAwOiAiI0U0DEVCM2IiLCBjYW52YXM6ICIjRjVGMUU5IiwgY2FyZDogIiNFREVBRTEiLCBib3JkZXI6ICIjRTRERUQyIiwgaW5rOiAiIzI5MjcyMCIsIG11dGVkOiAiIzc3NzI2NyIgfSwKICAgICAgICBkYXJrcm9vbTogeyA5NTA6ICIjMTExMDBGIiwgOTAwOiAiIzE0MTMxMiIsIDg1MDogIiMxODE3MTUiLCA4MDA6ICIjMUIxQTE4IiwgNzUwOiAiIzIyMjAxRCIsIDcwMDogIiMyOTI3MjQiLCA2MDA6ICIjM0EzNjMxIiwgY2FudmFzOiAiIzE0MTMxMiIsIHN1cmZhY2U6ICIjMUIxQTE4IiwgZWxldmF0ZWQ6ICIjMjQyMjIwIiwgYm9yZGVyOiAiIzJFMkIyNyIsIGluazogIiNGMEVERTYiLCBtdXRlZDogIiM3QTczNjgiIH0sCiAgICAgICAgdmVybWlsaW9uOiB7IDUwMDogIiNFMDVBMzQiLCA2MDA6ICIjRDk0QjI2IiwgNzAwOiAiI0JGM0QxQiIgfSwKICAgICAgICBzYWdlOiB7IDQwMDogIiM2Q0MzOUIiLCA1MDA6ICIjM0RBRDdBIiwgNjAwOiAiIzFEN0E1NiIgfSwKICAgICAgICBhbWJlcjogeyA1MDA6ICIjQzg4QTJFIiwgNjAwOiAiI0E2NzExRSIgfSwKICAgICAgICB2aW50YWdlOiB7IHNhZ2U6ICIjNzQ3ODVEQ6IHRlcnJhY290dGE6ICIjQjY2RjUzIiwgbXVzdGFyZDogIiNDNEEyNjciIH0sCiAgICAgIH0sCiAgICB9LAogIH0sCiAgcGx1Z2luczogW10sCn07CgpleHBvcnQgZGVmYXVsdCBjb25maWc7Cg==
+import type { Config } from "tailwindcss";
+
+const config: Config = {
+  darkMode: "class",
+  content: [
+    "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
+    "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
+    "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
+  ],
+  theme: {
+    extend: {
+      fontFamily: {
+        sans:    ["var(--font-sans)",    "Inter", "-apple-system", "sans-serif"],
+        serif:   ["var(--font-serif)",   "Georgia", "Cambria", "serif"],
+        display: ["var(--font-display)", "var(--font-serif)", "Georgia", "serif"],
+        mono:    ["var(--font-mono)",    "Consolas", "ui-monospace", "monospace"],
+      },
+      colors: {
+        // ── Paper (Warm Daylight) ──────────────────────────────────────────
+        paper: {
+          50:      "#FFFFFF",
+          100:     "#F5F1E9",
+          200:     "#EDE7DA",
+          300:     "#E4DED2",
+          canvas:  "#F5F1E9",
+          card:    "#EDEAE1",
+          border:  "#E4DED2",
+          ink:     "#292720",
+          muted:   "#777267",
+        },
+        // ── Darkroom (Graphite) ────────────────────────────────────────────
+        darkroom: {
+          950:     "#11100F",
+          900:     "#141312",
+          850:     "#181715",
+          800:     "#1B1A18",
+          750:     "#22201D",
+          700:     "#292724",
+          600:     "#3A3631",
+          canvas:  "#141312",
+          surface: "#1B1A18",
+          elevated:"#242220",
+          border:  "#2E2B27",
+          ink:     "#F0EDE6",
+          muted:   "#7A7368",
+        },
+        // ── Accent palette ─────────────────────────────────────────────────
+        vermilion: {
+          500: "#E05A34",
+          600: "#D94B26",
+          700: "#BF3D1B",
+        },
+        sage: {
+          400: "#6CC39B",
+          500: "#3DAD7A",
+          600: "#1D7A56",
+        },
+        amber: {
+          500: "#C88A2E",
+          600: "#A6711E",
+        },
+        // ── Vintage editorial palette ──────────────────────────────────────
+        vintage: {
+          sage:       "#74785D",
+          terracotta: "#B66F53",
+          mustard:    "#C4A267",
+        },
+      },
+      screens: {
+        "3xl": "1920px",
+      },
+    },
+  },
+  plugins: [],
+};
+
+export default config;
