@@ -100,12 +100,42 @@ body {
 .font-editorial { font-family: var(--font-sans), Georgia, serif; }
 .font-mono-ui   { font-family: var(--font-mono, "JetBrains Mono", monospace); }
 
+/* stencil = Bungee for vintage Fallout labels */
 .stencil {
-  font-family: var(--font-mono, "JetBrains Mono", monospace);
+  font-family: var(--font-display, "Bungee"), Georgia, serif;
   text-transform: uppercase;
-  letter-spacing: 0.18em;
-  font-size: 0.7rem;
-  font-weight: 700;
+  letter-spacing: 0.14em;
+  font-size: 0.65rem;
+  font-weight: 400;
+}
+
+/* ws-label = workspace section header (Bungee + brass glow) */
+.ws-label {
+  font-family: var(--font-display, "Bungee"), Georgia, serif;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 0.6rem;
+  color: rgba(229,185,94,0.75);
+  text-shadow: 0 0 8px rgba(229,185,94,0.3);
+}
+
+/* ws-sidebar = workspace left rail CRT scanline overlay */
+.ws-sidebar {
+  position: relative;
+}
+.ws-sidebar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.08) 2px,
+    rgba(0,0,0,0.08) 4px
+  );
 }
 
 .engraved {

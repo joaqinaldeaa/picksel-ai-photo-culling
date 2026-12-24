@@ -143,11 +143,8 @@ export default function WorkspacePage() {
 
   return (
     <div
-      className={`min-h-screen transition-colors ${
-        isDarkroom
-          ? "bg-darkroom-canvas text-darkroom-ink"
-          : "bg-paper-canvas text-paper-ink"
-      }`}
+      style={isDarkroom ? { background: "#11100F", color: "rgba(220,210,185,0.9)" } : undefined}
+      className={!isDarkroom ? "min-h-screen bg-paper-canvas text-paper-ink" : "min-h-screen"}
     >
       {/* Top Studio Bar */}
       <header
@@ -209,38 +206,38 @@ export default function WorkspacePage() {
 
           {/* Center: Workspace Mode Tabs */}
           {isDarkroom && activeSession ? (
-            <nav className="flex items-center gap-1 font-mono text-[11px]">
+            <nav className="flex items-center gap-0.5" style={{ fontFamily: "var(--font-display, 'Bungee', serif)", fontSize: "10px", letterSpacing: "0.1em" }}>
               <button
                 type="button"
                 onClick={handleNewSession}
-                className="inline-flex items-center gap-1 rounded-[3px] px-2.5 py-1.5"
-                style={{ color: "var(--brass-deep)" }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 transition-all"
+                style={{ color: "rgba(140,117,68,0.6)", fontFamily: "var(--font-mono)", fontSize: "11px" }}
                 onMouseEnter={e => (e.currentTarget.style.color = "var(--brass)")}
-                onMouseLeave={e => (e.currentTarget.style.color = "var(--brass-deep)")}
+                onMouseLeave={e => (e.currentTarget.style.color = "rgba(140,117,68,0.6)")}
               >
                 <Plus className="h-3.5 w-3.5" /> Ingest
               </button>
               <button
                 type="button"
                 onClick={() => setTab("review")}
-                className="rounded-[3px] px-2.5 py-1.5 transition"
+                className="px-3 py-1.5 transition-all"
                 style={tab === "review"
-                  ? { background: "#2A2D25", color: "var(--brass)", fontWeight: 600, borderBottom: "1.5px solid var(--brass)" }
-                  : { color: "var(--brass-deep)" }}
+                  ? { background: "rgba(229,185,94,0.08)", color: "var(--brass)", borderBottom: "2px solid var(--brass)", textShadow: "0 0 10px rgba(229,185,94,0.4)" }
+                  : { color: "rgba(140,117,68,0.5)" }}
                 onMouseEnter={e => { if (tab !== "review") (e.currentTarget as HTMLButtonElement).style.color = "var(--brass)"; }}
-                onMouseLeave={e => { if (tab !== "review") (e.currentTarget as HTMLButtonElement).style.color = "var(--brass-deep)"; }}
+                onMouseLeave={e => { if (tab !== "review") (e.currentTarget as HTMLButtonElement).style.color = "rgba(140,117,68,0.5)"; }}
               >
                 Contact Sheet
               </button>
               <button
                 type="button"
                 onClick={() => setTab("export")}
-                className="rounded-[3px] px-2.5 py-1.5 transition"
+                className="px-3 py-1.5 transition-all"
                 style={tab === "export"
-                  ? { background: "#2A2D25", color: "var(--brass)", fontWeight: 600, borderBottom: "1.5px solid var(--brass)" }
-                  : { color: "var(--brass-deep)" }}
+                  ? { background: "rgba(229,185,94,0.08)", color: "var(--brass)", borderBottom: "2px solid var(--brass)", textShadow: "0 0 10px rgba(229,185,94,0.4)" }
+                  : { color: "rgba(140,117,68,0.5)" }}
                 onMouseEnter={e => { if (tab !== "export") (e.currentTarget as HTMLButtonElement).style.color = "var(--brass)"; }}
-                onMouseLeave={e => { if (tab !== "export") (e.currentTarget as HTMLButtonElement).style.color = "var(--brass-deep)"; }}
+                onMouseLeave={e => { if (tab !== "export") (e.currentTarget as HTMLButtonElement).style.color = "rgba(140,117,68,0.5)"; }}
               >
                 Final Selection
               </button>
@@ -301,7 +298,7 @@ export default function WorkspacePage() {
 
       {/* Engine Warning Banner */}
       {engineBanner && (
-        <div className="border-b border-vermilion-500/40 bg-vermilion-500/10 px-6 py-2 text-center font-mono text-xs text-vermilion-600">
+        <div className="px-6 py-2 text-center font-mono text-xs" style={{ borderBottom: "1px solid rgba(185,99,60,0.4)", background: "rgba(185,99,60,0.1)", color: "var(--rust)" }}>
           {engineBanner}
         </div>
       )}

@@ -470,8 +470,11 @@ export function ReviewWorkspace({
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[240px_1fr] xl:grid-cols-[240px_1fr_340px]">
         {/* LEFT RAIL — AI Groups, Smart Filters & Decisions — Atomic Age Fallout */}
         <aside
-          className="overflow-y-auto border-b border-[var(--brass-deep)]/30 p-4 lg:border-b-0 lg:border-r"
-          style={{ background: "linear-gradient(180deg,#1A1C17 0%,#161812 100%)", borderColor: "rgba(180,154,98,0.18)" }}
+          className="ws-sidebar overflow-y-auto border-b p-4 lg:border-b-0 lg:border-r"
+          style={{
+            background: "linear-gradient(180deg,#1A1C17 0%,#161812 100%)",
+            borderColor: "rgba(180,154,98,0.18)",
+          }}
         >
           <div className="space-y-5">
 
@@ -479,7 +482,7 @@ export function ReviewWorkspace({
             <div>
               {/* Stencil section header */}
               <div className="mb-2 flex items-center gap-2">
-                <span className="stencil text-[var(--brass)] text-[9px] tracking-[0.18em]">Filter Cerdas</span>
+                <span className="ws-label">Filter Cerdas</span>
                 <div className="flex-1 h-px" style={{ background: "rgba(180,154,98,0.2)" }} />
               </div>
               <div className="space-y-0.5">
@@ -525,7 +528,7 @@ export function ReviewWorkspace({
             {/* ── GRUP DETEKSI AI ───────────────────────────────────────────── */}
             <div style={{ borderTop: "1px solid rgba(180,154,98,0.15)", paddingTop: "1rem" }}>
               <div className="mb-2 flex items-center gap-2">
-                <span className="stencil text-[var(--brass)] text-[9px] tracking-[0.18em]">Deteksi AI</span>
+                <span className="ws-label">Deteksi AI</span>
                 <div className="flex-1 h-px" style={{ background: "rgba(180,154,98,0.2)" }} />
               </div>
               <div className="space-y-0.5">
@@ -560,7 +563,7 @@ export function ReviewWorkspace({
             {/* ── STATUS KEPUTUSAN ──────────────────────────────────────────── */}
             <div style={{ borderTop: "1px solid rgba(180,154,98,0.15)", paddingTop: "1rem" }}>
               <div className="mb-2 flex items-center gap-2">
-                <span className="stencil text-[var(--brass)] text-[9px] tracking-[0.18em]">Status Keputusan</span>
+                <span className="ws-label">Status Keputusan</span>
                 <div className="flex-1 h-px" style={{ background: "rgba(180,154,98,0.2)" }} />
               </div>
               <div className="space-y-0.5">
@@ -603,7 +606,7 @@ export function ReviewWorkspace({
               {/* Bintang */}
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
-                  <span className="stencil text-[var(--brass)] text-[9px] tracking-[0.18em]">Minimal Bintang</span>
+                  <span className="ws-label">Minimal Bintang</span>
                   {minStars > 0 && (
                     <button type="button" onClick={() => setMinStars(0)}
                       style={{ fontFamily: "var(--font-mono)", fontSize: "9px", color: "var(--rust)" }}
@@ -627,7 +630,7 @@ export function ReviewWorkspace({
               {/* Label Warna */}
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
-                  <span className="stencil text-[var(--brass)] text-[9px] tracking-[0.18em]">Label Warna</span>
+                  <span className="ws-label">Label Warna</span>
                   {colorFilter !== "all" && (
                     <button type="button" onClick={() => setColorFilter("all")}
                       style={{ fontFamily: "var(--font-mono)", fontSize: "9px", color: "var(--rust)" }}
@@ -1091,7 +1094,7 @@ export function ReviewWorkspace({
         >
           {mobileInspectorOpen && (
             <div className="mb-3 flex items-center justify-between xl:hidden">
-              <span className="stencil text-[var(--brass)] text-[9px] tracking-[0.18em]">Inspektor Foto</span>
+              <span className="ws-label">Inspektor Foto</span>
               <button type="button" onClick={() => setMobileInspectorOpen(false)}>
                 <X className="h-4 w-4" style={{ color: "rgba(180,154,98,0.5)" }} />
               </button>
