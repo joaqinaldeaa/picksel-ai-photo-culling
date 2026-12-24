@@ -27,6 +27,19 @@ Photos without detected issues go into **Bagus**. The photographer always has th
 
 ---
 
+## Pages & Routing
+
+Picksel ships as a multi-page application:
+
+| Route | Purpose |
+|---|---|
+| `/` | Marketing homepage — hero, animated product showcase, features, how-it-works, editorial workflow story, CTA |
+| `/workspace` | The culling studio: ingest → analysis progress → contact-sheet review → final selection & export |
+| `/about` | Product overview: mission, how the AI works, technology stack |
+| `/ethics` | Dataset provenance & AI ethics documentation |
+
+The studio at `/workspace` preserves the full original workflow: dual-engine analysis (Browser Local ML / FastAPI), session management, thresholds, burst clustering, keyboard culling, A/B compare, and ZIP/CSV/XMP export.
+
 ## How the AI Algorithm Works (Quick Flow)
 
 For the full mathematical specification, feature table (all 24 CV features), model comparison details, and anti-leakage split rules, see **[docs/ai_algorithm_flow.md](docs/ai_algorithm_flow.md)**.
