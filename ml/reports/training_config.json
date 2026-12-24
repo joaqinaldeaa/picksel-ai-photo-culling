@@ -7,7 +7,19 @@
   "test_ratio": 0.2,
   "group_split_key": "deep_feature",
   "label_threshold": 0.5,
-  "models_trained": ["logistic_regression", "random_forest", "hist_gradient_boosting", "svm_rbf", "ensemble"],
+  "models_trained": [
+    "logistic_regression",
+    "random_forest",
+    "hist_gradient_boosting",
+    "svm_rbf",
+    "ensemble"
+  ],
   "best_model": "ensemble",
-  "thresholds": [0.52, 0.46, 0.50, 0.54, 0.52]
+  "thresholds": [
+    0.5200000000000002,
+    0.4600000000000002,
+    0.5000000000000002,
+    0.5400000000000003,
+    0.5200000000000002
+  ]
 }
