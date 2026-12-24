@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useRouter } from "next/navigation";
-import { Suspense } from "react";
+import { useEffect, Suspense } from "react";
 
 function ResultsContent() {
   const params = useSearchParams();
