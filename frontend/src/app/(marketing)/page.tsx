@@ -95,7 +95,7 @@ export default function HomePage() {
           </h1>
 
           <p className="mt-7 text-base md:text-lg text-[var(--ink-muted)] max-w-sm leading-relaxed">
-            Your photography deserves a better workflow. Picksel's machine learning model
+            Your photography deserves a better workflow. Picksel&apos;s machine learning model
             assesses sharpness, exposure, composition, and blur — so you spend less time
             sorting and more time creating.
           </p>
@@ -211,7 +211,7 @@ export default function HomePage() {
             </h2>
             <p className="mt-5 text-[var(--ink-muted)] leading-relaxed max-w-md">
               Every photographer knows the feeling: you come home with 800 frames,
-              sit down to cull, and three hours later you've only gone through 200.
+              sit down to cull, and three hours later you&apos;ve only gone through 200.
               Blur, overexposure, missed focus — the same problems, over and over,
               identified one photo at a time.
             </p>
