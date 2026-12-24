@@ -90,13 +90,17 @@ export interface EvaluatedResult {
  * recalibrated rule-based heuristics blended with KonIQ-10k Logistic Regression
  * weights at label-specific ratios.
  *
- * Calibration notes (v2):
- *  - Blur breakpoints tuned for 512 px canvas (sharp photo lapSub ≈ 20-120, not 500+).
- *  - Overexposed ML weight reduced to 15 %: KonIQ-10k training mean_luma = 109,
- *    so any photo >130 luma was incorrectly flagged with the old 65 % ML weight.
- *  - Blur ML weight set to 0 %: model intercept (-18) keeps z far negative for all
- *    realistic photography inputs — purely rule-based gives better precision.
- *  - ruleOver recalibrated: flag only when >12 % pixels clipped OR meanLuma >215.
+ * Calibration notes (v4 — balanced between v2 strict and v3 lenient):
+ *  - cvAnalyzer v4 capped blend: native boost capped at 2× subject sharpness,
+ *    so busy backgrounds can no longer mask a soft subject.
+ *  - Blur midpoints: lapSub 45→35, tenSub 160→130, hfRatio 0.18→0.15.
+ *    Sharp event photo (ISO 2000, f/3.5, 1/1250s): lapSub ≈ 35-120.
+ *    After capped blend, truly blurry: lapSub ≈ 2-28, tenSub ≈ 8-60.
+ *  - Underexposed ML weight reduced 50%→20%: KonIQ-10k model suppresses
+ *    underexposed scores on dark-but-artistic photos; rule is more reliable.
+ *  - Underexposed midpoints tightened: pDark 0.42→0.38 (flag photos with
+ *    38% dark pixels), pLowLuma 65→72 (flag meanLuma < 72 more aggressively).
+ *  - Overexposed settings kept from v3 (22% clip / meanLuma 225 midpoints).
  *  - <0.05 ms/photo so threshold sliders update 1 000+ photos instantaneously.
  */
 export function evaluateFeatures(
@@ -109,14 +113,14 @@ export function evaluateFeatures(
   const tenSub = features.tenengrad_subject ?? 0;
   const hfRatio = features.high_freq_ratio ?? 0.2;
 
-  // ── Blur (recalibrated v3 — fix Math.min→Math.max in cvAnalyzer native crop) ──
-  // With the native crop bug fixed, lapSub now reflects the TRUE sharpness.
-  // Sharp event photo (ISO 2000, f/3.5, 1/1250s): lapSub ≈ 35-150, tenSub ≈ 100-900.
-  // Truly blurry (motion blur / soft focus): lapSub ≈ 2-25, tenSub ≈ 8-70.
-  // Midpoints raised: lapSub=45 (50 % blur point), tenSub=160, hfRatio=0.18.
-  const pLap = sigmoid((45 - lapSub) / 20);
-  const pTen = sigmoid((160 - tenSub) / 100);
-  const pHf  = sigmoid((0.18 - hfRatio) / 0.06);
+  // ── Blur (recalibrated v4 — balanced midpoints after capped native crop blend) ──
+  // With cvAnalyzer v4 capped blend, lapSub reflects true subject sharpness.
+  // Sharp event photo (ISO 2000, f/3.5, 1/1250s): lapSub ≈ 35-120, tenSub ≈ 100-800.
+  // Truly blurry (motion blur / soft focus): lapSub ≈ 2-28, tenSub ≈ 8-60.
+  // v4 midpoints: lapSub=35 (between v2=28 and v3=45), tenSub=130, hfRatio=0.15.
+  const pLap = sigmoid((35 - lapSub) / 18);
+  const pTen = sigmoid((130 - tenSub) / 85);
+  const pHf  = sigmoid((0.15 - hfRatio) / 0.055);
   const ruleBlur = clamp01(0.50 * pLap + 0.35 * pTen + 0.15 * pHf);
   // ML blur model intercept = -18 → z always deeply negative for photography inputs.
   // Skip ML blend for blur; use 100 % rule.
@@ -165,13 +169,16 @@ export function evaluateFeatures(
   // ── Underexposed ──────────────────────────────────────────────────────────
   const dark = features.pct_dark_pixels ?? 0;
   const p50  = features.p50_luminance   ?? 128;
-  const pDark    = sigmoid((dark - 0.42) / 0.10);
-  const pLowLuma = sigmoid((65 - meanLuma) / 16);  // slightly more lenient dark midpoint
+  // v4: tightened midpoints — pDark 0.42→0.38 (flag 38% dark pixels), pLowLuma 65→72
+  const pDark    = sigmoid((dark - 0.38) / 0.09);
+  const pLowLuma = sigmoid((72 - meanLuma) / 16);
   const pP50     = sigmoid((55 - p50)      / 15);
   const ruleUnder = clamp01(0.50 * pDark + 0.35 * pLowLuma + 0.15 * pP50);
+  // v4: reduce ML weight 50%→20% — KonIQ-10k model suppresses underexposed
+  // scores on dark-but-artistic photos; rule-based is more reliable here.
   const mlUnder  = predictTrainedLinearProb("underexposed", features);
   const pUnder   = mlUnder !== null
-    ? clamp01(0.50 * mlUnder + 0.50 * ruleUnder)
+    ? clamp01(0.20 * mlUnder + 0.80 * ruleUnder)
     : ruleUnder;
 
   // ── Poor quality & off-center (moderate ML blend) ────────────────────────

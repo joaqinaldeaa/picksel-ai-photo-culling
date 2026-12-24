@@ -502,14 +502,18 @@ export async function analyzeImageInBrowser(
           nativeCrop.h - 2
         );
         if (nativeSharp.lapVar > 0) {
-          // Use Math.max: native 1:1 crop gives ground-truth sharpness.
-          // If the native crop is sharper than the downscaled canvas, trust native.
-          // If the downscaled canvas is sharper (unusual), keep that value.
-          // The old Math.min caused sharp photos to be downgraded when native-crop
-          // lapVar happened to be low (small subject region, edge artifact, etc.).
+          // v4 capped blend: native 1:1 crop improves subject sharpness, but only
+          // up to 2× what the subject patch already shows. This prevents a sharp
+          // background (flowers, textures) from masking a soft subject — the old
+          // Math.max(subj, native * 1.15) with an uncapped native global value would
+          // let a busy scene background pass a blurry subject through the blur check.
+          const lapCap = subjSharp.lapVar * 2.0;
+          const tenCap = subjSharp.tenengrad * 2.0;
+          const nativeBoostLap = Math.min(nativeSharp.lapVar * 1.1, lapCap);
+          const nativeBoostTen = Math.min(nativeSharp.tenengrad * 1.1, tenCap);
           subjSharp = {
-            lapVar: Math.max(subjSharp.lapVar, nativeSharp.lapVar * 1.15),
-            tenengrad: Math.max(subjSharp.tenengrad, nativeSharp.tenengrad * 1.15),
+            lapVar: Math.max(subjSharp.lapVar, nativeBoostLap),
+            tenengrad: Math.max(subjSharp.tenengrad, nativeBoostTen),
           };
         }
       }

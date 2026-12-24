@@ -153,9 +153,12 @@ export default function WorkspacePage() {
       <header
         className={`sticky top-0 z-30 border-b ${
           isDarkroom
-            ? "border-darkroom-border bg-darkroom-surface/95 backdrop-blur-sm"
+            ? "border-[var(--brass-deep)]/30 bg-[#1A1C17]/96 backdrop-blur-sm"
             : "border-paper-border bg-paper-card/95 backdrop-blur-sm"
         }`}
+        style={isDarkroom ? {
+          boxShadow: "0 1px 0 rgba(180,154,98,0.12), 0 2px 12px -4px rgba(0,0,0,0.6)"
+        } : undefined}
       >
         <div className="mx-auto flex h-[53px] max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6">
           {/* Left: Brand & Session Switcher */}
@@ -172,7 +175,7 @@ export default function WorkspacePage() {
               href="/"
               className={`inline-flex shrink-0 items-center gap-1.5 font-mono text-[11px] ${
                 isDarkroom
-                  ? "text-darkroom-muted hover:text-darkroom-ink"
+                  ? "text-[var(--brass-deep)] hover:text-[var(--brass)]"
                   : "text-paper-muted hover:text-paper-ink"
               }`}
             >
@@ -182,12 +185,17 @@ export default function WorkspacePage() {
 
             {isDarkroom && sessions.length > 0 && (
               <div className="hidden items-center gap-2 sm:flex">
-                <span className="text-darkroom-muted">/</span>
+                <span style={{ color: "var(--brass-deep)" }} className="font-mono text-xs">/</span>
                 <select
                   aria-label="Select session"
                   value={activeSession?.id ?? ""}
                   onChange={(e) => handleSelectSession(e.target.value)}
-                  className="max-w-[220px] truncate rounded-[3px] border border-darkroom-border bg-darkroom-elevated px-2.5 py-1 font-mono text-[11px] text-darkroom-ink outline-none focus:border-vermilion-500"
+                  className="max-w-[220px] truncate rounded-[3px] border px-2.5 py-1 font-mono text-[11px] outline-none"
+                  style={{
+                    background: "#1A1C17",
+                    borderColor: "rgba(140,117,68,0.4)",
+                    color: "var(--brass)",
+                  }}
                 >
                   {sessions.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -205,29 +213,34 @@ export default function WorkspacePage() {
               <button
                 type="button"
                 onClick={handleNewSession}
-                className="inline-flex items-center gap-1 rounded-[3px] px-2.5 py-1.5 text-darkroom-muted hover:text-darkroom-ink"
+                className="inline-flex items-center gap-1 rounded-[3px] px-2.5 py-1.5"
+                style={{ color: "var(--brass-deep)" }}
+                onMouseEnter={e => (e.currentTarget.style.color = "var(--brass)")}
+                onMouseLeave={e => (e.currentTarget.style.color = "var(--brass-deep)")}
               >
                 <Plus className="h-3.5 w-3.5" /> Ingest
               </button>
               <button
                 type="button"
                 onClick={() => setTab("review")}
-                className={`rounded-[3px] px-2.5 py-1.5 transition ${
-                  tab === "review"
-                    ? "bg-darkroom-elevated font-medium text-darkroom-ink"
-                    : "text-darkroom-muted hover:text-darkroom-ink"
-                }`}
+                className="rounded-[3px] px-2.5 py-1.5 transition"
+                style={tab === "review"
+                  ? { background: "#2A2D25", color: "var(--brass)", fontWeight: 600, borderBottom: "1.5px solid var(--brass)" }
+                  : { color: "var(--brass-deep)" }}
+                onMouseEnter={e => { if (tab !== "review") (e.currentTarget as HTMLButtonElement).style.color = "var(--brass)"; }}
+                onMouseLeave={e => { if (tab !== "review") (e.currentTarget as HTMLButtonElement).style.color = "var(--brass-deep)"; }}
               >
                 Contact Sheet
               </button>
               <button
                 type="button"
                 onClick={() => setTab("export")}
-                className={`rounded-[3px] px-2.5 py-1.5 transition ${
-                  tab === "export"
-                    ? "bg-darkroom-elevated font-medium text-darkroom-ink"
-                    : "text-darkroom-muted hover:text-darkroom-ink"
-                }`}
+                className="rounded-[3px] px-2.5 py-1.5 transition"
+                style={tab === "export"
+                  ? { background: "#2A2D25", color: "var(--brass)", fontWeight: 600, borderBottom: "1.5px solid var(--brass)" }
+                  : { color: "var(--brass-deep)" }}
+                onMouseEnter={e => { if (tab !== "export") (e.currentTarget as HTMLButtonElement).style.color = "var(--brass)"; }}
+                onMouseLeave={e => { if (tab !== "export") (e.currentTarget as HTMLButtonElement).style.color = "var(--brass-deep)"; }}
               >
                 Final Selection
               </button>
@@ -256,9 +269,16 @@ export default function WorkspacePage() {
                 type="button"
                 onClick={() => setSettingsOpen(true)}
                 title={`Active model: ${activeModelVersion}`}
-                className="inline-flex items-center gap-1.5 rounded-[3px] border border-darkroom-border bg-darkroom-elevated px-2.5 py-1.5 font-mono text-[11px] text-darkroom-ink transition hover:border-darkroom-muted"
+                className="inline-flex items-center gap-1.5 rounded-[3px] px-2.5 py-1.5 font-mono text-[11px] transition"
+                style={{
+                  border: "1px solid rgba(140,117,68,0.3)",
+                  background: "linear-gradient(180deg,#262822 0%,#1E201A 100%)",
+                  color: "var(--brass)",
+                }}
+                onMouseEnter={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(180,154,98,0.6)")}
+                onMouseLeave={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(140,117,68,0.3)")}
               >
-                <Sliders className="h-3.5 w-3.5 text-vermilion-500" />
+                <Sliders className="h-3.5 w-3.5" style={{ color: "var(--rust)" }} />
                 <span className="hidden md:inline">
                   {engineMode === "browser" ? "Browser ML" : "FastAPI ML"}
                 </span>
@@ -269,7 +289,7 @@ export default function WorkspacePage() {
               <button
                 type="button"
                 onClick={() => setTab("export")}
-                className="inline-flex items-center gap-1.5 rounded-[3px] bg-vermilion-500 px-3 py-1.5 font-mono text-[11px] font-medium text-white hover:bg-vermilion-600"
+                className="btn-primary text-[11px] py-1.5 px-3"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Export {keepCount}</span>

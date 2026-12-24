@@ -166,11 +166,11 @@ export interface UploadBatchResult {
 }
 
 export const DEFAULT_THRESHOLDS: ThresholdSettings = {
-  blur: 0.68,          // raised from 0.60 — prevents labeling sharp event photos as blur
+  blur: 0.62,          // v4: tightened from 0.68 — catch genuinely soft shots
   off_center: 0.55,
   poor_quality: 0.60,
-  overexposed: 0.72,   // raised from 0.65 — outdoor/flash photography is bright
-  underexposed: 0.62,
+  overexposed: 0.72,   // kept from v3 — outdoor/flash photography is bright
+  underexposed: 0.58,  // v4: tightened from 0.62 — flag dark photos more reliably
 };
 
 export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
