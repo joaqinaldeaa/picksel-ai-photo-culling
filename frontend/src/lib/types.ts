@@ -166,11 +166,11 @@ export interface UploadBatchResult {
 }
 
 export const DEFAULT_THRESHOLDS: ThresholdSettings = {
-  blur: 0.5,
-  off_center: 0.5,
-  poor_quality: 0.5,
-  overexposed: 0.5,
-  underexposed: 0.5,
+  blur: 0.60,
+  off_center: 0.55,
+  poor_quality: 0.58,
+  overexposed: 0.65,
+  underexposed: 0.60,
 };
 
 export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
@@ -198,7 +198,8 @@ export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetCo
     shortDesc: "Ketat pada mata tertutup & burst pose; longgar pada komposisi kreatif.",
     compositionMode: "free",
     duplicateThreshold: 11,
-    thresholds: { blur: 0.48, off_center: 0.65, poor_quality: 0.55, overexposed: 0.45, underexposed: 0.55 },
+    // Tolerant on overexposed (outdoor ceremonies are bright), strict on blur (eyes/expressions)
+    thresholds: { blur: 0.55, off_center: 0.70, poor_quality: 0.62, overexposed: 0.72, underexposed: 0.60 },
   },
   portrait: {
     id: "portrait",
@@ -206,7 +207,8 @@ export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetCo
     shortDesc: "Prioritas fokus mata 1:1, highlight kulit, dan Rule of Thirds.",
     compositionMode: "thirds",
     duplicateThreshold: 10,
-    thresholds: { blur: 0.45, off_center: 0.52, poor_quality: 0.50, overexposed: 0.45, underexposed: 0.52 },
+    // Studio lighting is controlled so overexposed threshold can be moderate
+    thresholds: { blur: 0.52, off_center: 0.55, poor_quality: 0.55, overexposed: 0.65, underexposed: 0.60 },
   },
   event_lowlight: {
     id: "event_lowlight",
@@ -214,7 +216,8 @@ export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetCo
     shortDesc: "Toleransi ISO tinggi & shadow panggung agar foto konser/malam tidak ditolak.",
     compositionMode: "free",
     duplicateThreshold: 10,
-    thresholds: { blur: 0.52, off_center: 0.70, poor_quality: 0.68, overexposed: 0.55, underexposed: 0.72 },
+    // Very lenient on overexposed/underexposed for mixed lighting; moderate on blur
+    thresholds: { blur: 0.58, off_center: 0.75, poor_quality: 0.72, overexposed: 0.80, underexposed: 0.78 },
   },
   sports: {
     id: "sports",
@@ -222,7 +225,8 @@ export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetCo
     shortDesc: "Pengelompokan burst ketat untuk memilih 1 frame paling tajam dari tembakan cepat.",
     compositionMode: "free",
     duplicateThreshold: 13,
-    thresholds: { blur: 0.42, off_center: 0.70, poor_quality: 0.60, overexposed: 0.52, underexposed: 0.60 },
+    // Strict on blur (action must be frozen), lenient on exposure (harsh outdoor light)
+    thresholds: { blur: 0.50, off_center: 0.75, poor_quality: 0.65, overexposed: 0.72, underexposed: 0.65 },
   },
   architecture: {
     id: "architecture",
@@ -230,7 +234,8 @@ export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetCo
     shortDesc: "Ketat pada ketajaman penuh, eksposur merata, dan keseimbangan pusat.",
     compositionMode: "center",
     duplicateThreshold: 9,
-    thresholds: { blur: 0.45, off_center: 0.48, poor_quality: 0.45, overexposed: 0.45, underexposed: 0.48 },
+    // Strictest on sharpness and composition; moderate overexposed tolerance for exteriors
+    thresholds: { blur: 0.50, off_center: 0.52, poor_quality: 0.52, overexposed: 0.65, underexposed: 0.55 },
   },
 };
 

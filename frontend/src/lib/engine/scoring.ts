@@ -86,9 +86,18 @@ export interface EvaluatedResult {
 }
 
 /**
- * Evaluates 24 CV features using the KonIQ-10k trained Logistic Regression weights
- * (blended cleanly with interpretable physical CV geometry for composition modes)
- * in < 0.05ms per photo so slider/preset changes update 1,000+ photos instantaneously.
+ * Evaluates 24 CV features extracted from a 512 px working canvas using
+ * recalibrated rule-based heuristics blended with KonIQ-10k Logistic Regression
+ * weights at label-specific ratios.
+ *
+ * Calibration notes (v2):
+ *  - Blur breakpoints tuned for 512 px canvas (sharp photo lapSub ≈ 20-120, not 500+).
+ *  - Overexposed ML weight reduced to 15 %: KonIQ-10k training mean_luma = 109,
+ *    so any photo >130 luma was incorrectly flagged with the old 65 % ML weight.
+ *  - Blur ML weight set to 0 %: model intercept (-18) keeps z far negative for all
+ *    realistic photography inputs — purely rule-based gives better precision.
+ *  - ruleOver recalibrated: flag only when >12 % pixels clipped OR meanLuma >215.
+ *  - <0.05 ms/photo so threshold sliders update 1 000+ photos instantaneously.
  */
 export function evaluateFeatures(
   features: Record<string, number>,
@@ -100,12 +109,19 @@ export function evaluateFeatures(
   const tenSub = features.tenengrad_subject ?? 0;
   const hfRatio = features.high_freq_ratio ?? 0.2;
 
-  // Interpretable physical probabilities
-  const pLap = sigmoid((110 - lapSub) / 35);
-  const pTen = sigmoid((650 - tenSub) / 250);
-  const pHf = sigmoid((0.18 - hfRatio) / 0.05);
-  const ruleBlur = clamp01(0.5 * pLap + 0.35 * pTen + 0.15 * pHf);
+  // ── Blur (recalibrated for 512 px canvas) ────────────────────────────────
+  // Sharp event photo at 512 px: lapSub ≈ 20-120, tenSub ≈ 80-800.
+  // Truly blurry (motion/soft): lapSub ≈ 2-20, tenSub ≈ 10-80.
+  // Midpoints: lapSub=28 (50 % blur), tenSub=120, hfRatio=0.12.
+  const pLap = sigmoid((28 - lapSub) / 16);
+  const pTen = sigmoid((120 - tenSub) / 80);
+  const pHf  = sigmoid((0.12 - hfRatio) / 0.04);
+  const ruleBlur = clamp01(0.50 * pLap + 0.35 * pTen + 0.15 * pHf);
+  // ML blur model intercept = -18 → z always deeply negative for photography inputs.
+  // Skip ML blend for blur; use 100 % rule.
+  const pBlur = ruleBlur;
 
+  // ── Off-center ────────────────────────────────────────────────────────────
   let ruleOff = 0;
   if (compositionMode === "free") {
     ruleOff = 0;
@@ -117,41 +133,52 @@ export function evaluateFeatures(
     ruleOff = sigmoid((offsetCenter - 0.24) / 0.055);
   }
 
-  const noise = features.noise_estimate ?? 0;
-  const block = features.jpeg_blockiness ?? 1;
-  const minDim = features.min_dimension ?? 1000;
-  const pNoise = sigmoid((noise - 8.5) / 2.5);
-  const pBlock = sigmoid((block - 1.28) / 0.12);
-  const pLowRes = sigmoid((420 - minDim) / 80);
+  // ── Poor quality ──────────────────────────────────────────────────────────
+  const noise  = features.noise_estimate  ?? 0;
+  const block  = features.jpeg_blockiness ?? 1;
+  const minDim = features.min_dimension   ?? 1000;
+  const pNoise  = sigmoid((noise - 11.0) / 3.0);   // raise midpoint; ISO 2000 ~ noise 6-8 is normal
+  const pBlock  = sigmoid((block - 1.35) / 0.14);
+  const pLowRes = sigmoid((380 - minDim) / 80);
   const rulePoor = clamp01(Math.max(pNoise, pBlock, 0.85 * pLowRes));
 
-  const clipped = features.pct_clipped_highlights ?? 0;
-  const meanLuma = features.mean_luminance ?? 128;
-  const p95 = features.p95_luminance ?? 220;
-  const pClip = sigmoid((clipped - 0.06) / 0.025);
-  const pBright = sigmoid((meanLuma - 185) / 18);
-  const pP95 = sigmoid((p95 - 246) / 5);
-  const ruleOver = clamp01(0.55 * pClip + 0.35 * pBright + 0.1 * pP95);
+  // ── Overexposed (recalibrated) ────────────────────────────────────────────
+  // KonIQ-10k training mean_luma = 109. The ML outputs p≈1 for ANY photo with
+  // meanLuma > 130 (outdoor event photography), causing mass false positives.
+  // Fix: reduce ML weight to 15 %; recalibrate rule midpoints for real photography.
+  //   meanLuma midpoint: 215 (truly washed-out) instead of 185.
+  //   clipped midpoint:  0.14 (14 % clipped) instead of 0.06.
+  const clipped  = features.pct_clipped_highlights ?? 0;
+  const meanLuma = features.mean_luminance          ?? 128;
+  const p95      = features.p95_luminance           ?? 220;
+  const pClip   = sigmoid((clipped - 0.14) / 0.045);  // 50 % at 14 % clipped
+  const pBright = sigmoid((meanLuma - 215) / 18);      // 50 % at meanLuma=215
+  const pP95    = sigmoid((p95 - 250) / 4);
+  const ruleOver = clamp01(0.55 * pClip + 0.35 * pBright + 0.10 * pP95);
+  // 15 % ML weight to retain slight learned signal without dominating
+  const mlOver = predictTrainedLinearProb("overexposed", features);
+  const pOver  = mlOver !== null
+    ? clamp01(0.15 * mlOver + 0.85 * ruleOver)
+    : ruleOver;
 
+  // ── Underexposed ──────────────────────────────────────────────────────────
   const dark = features.pct_dark_pixels ?? 0;
-  const p50 = features.p50_luminance ?? 128;
-  const pDark = sigmoid((dark - 0.42) / 0.1);
-  const pLowLuma = sigmoid((72 - meanLuma) / 16);
-  const pP50 = sigmoid((60 - p50) / 15);
-  const ruleUnder = clamp01(0.5 * pDark + 0.35 * pLowLuma + 0.15 * pP50);
+  const p50  = features.p50_luminance   ?? 128;
+  const pDark    = sigmoid((dark - 0.42) / 0.10);
+  const pLowLuma = sigmoid((65 - meanLuma) / 16);  // slightly more lenient dark midpoint
+  const pP50     = sigmoid((55 - p50)      / 15);
+  const ruleUnder = clamp01(0.50 * pDark + 0.35 * pLowLuma + 0.15 * pP50);
+  const mlUnder  = predictTrainedLinearProb("underexposed", features);
+  const pUnder   = mlUnder !== null
+    ? clamp01(0.50 * mlUnder + 0.50 * ruleUnder)
+    : ruleUnder;
 
-  // If KonIQ-10k trained weights are bundled, combine learned decision boundary (65%)
-  // with physical exposure/sharpness calibration (35%) for robust generalization.
-  const blend = (label: DefectCategory, ruleVal: number): number => {
-    const mlProb = predictTrainedLinearProb(label, features);
-    if (mlProb === null) return ruleVal;
-    return clamp01(0.65 * mlProb + 0.35 * ruleVal);
-  };
+  // ── Poor quality & off-center (moderate ML blend) ────────────────────────
+  const mlPoor = predictTrainedLinearProb("poor_quality", features);
+  const pPoor  = mlPoor !== null
+    ? clamp01(0.40 * mlPoor + 0.60 * rulePoor)
+    : rulePoor;
 
-  const pBlur = blend("blur", ruleBlur);
-  const pPoor = blend("poor_quality", rulePoor);
-  const pOver = blend("overexposed", ruleOver);
-  const pUnder = blend("underexposed", ruleUnder);
   let pOff = 0;
   if (compositionMode === "free") {
     pOff = 0;
@@ -159,7 +186,8 @@ export function evaluateFeatures(
     const mlOff = predictTrainedLinearProb("off_center", features);
     pOff = mlOff !== null ? clamp01(0.35 * mlOff + 0.65 * ruleOff) : ruleOff;
   } else {
-    pOff = blend("off_center", ruleOff);
+    const mlOff = predictTrainedLinearProb("off_center", features);
+    pOff = mlOff !== null ? clamp01(0.50 * mlOff + 0.50 * ruleOff) : ruleOff;
   }
 
   const probabilities: Record<DefectCategory, number> = {
