@@ -519,28 +519,50 @@ async function runBrowserDuplicateClustering(
     if (!asgn) continue;
 
     let nextDecision = m.decision;
-    // In AI Automated mode, auto-select clean cluster winners ONLY on undecided photos
+    // In AI Automated mode, auto-select/reject cluster members ONLY on undecided photos
     // (never overwrites photographer's manual Keep/Reject choices!)
     if (applyAutoPickDecisions && isAutomated && m.decision.status === "undecided") {
-      const isCleanPick =
-        asgn.isClusterPick &&
-        m.primaryCategory === "bagus" &&
-        !m.eyesClosed;
-      if (isCleanPick) {
-        nextDecision = {
-          ...m.decision,
-          status: "keep",
-          starRating: m.decision.starRating || (asgn.qualityScore >= 78 ? 4 : 3),
-          colorLabel: m.decision.colorLabel === "none" ? "green" : m.decision.colorLabel,
-          updatedAt: now,
-        };
-      } else if (m.eyesClosed || (m.probabilities.blur ?? 0) >= (settings.thresholds.blur + 0.15)) {
-        nextDecision = {
-          ...m.decision,
-          status: "reject",
-          colorLabel: m.decision.colorLabel === "none" ? "red" : m.decision.colorLabel,
-          updatedAt: now,
-        };
+      if (asgn.clusterId) {
+        // This photo is part of a burst/duplicate cluster
+        if (asgn.isClusterPick && !m.eyesClosed) {
+          // Best-scoring frame in the cluster → Keep (even if defect category, let photographer decide final)
+          nextDecision = {
+            ...m.decision,
+            status: "keep",
+            starRating: m.decision.starRating || (asgn.qualityScore >= 78 ? 4 : 3),
+            colorLabel: m.decision.colorLabel === "none" ? "green" : m.decision.colorLabel,
+            updatedAt: now,
+          };
+        } else {
+          // Non-winning duplicate → always Reject to surface only the best pick
+          nextDecision = {
+            ...m.decision,
+            status: "reject",
+            colorLabel: m.decision.colorLabel === "none" ? "red" : m.decision.colorLabel,
+            updatedAt: now,
+          };
+        }
+      } else {
+        // Singleton photo (no cluster) — apply normal quality-based auto decisions
+        const isCleanSingle =
+          m.primaryCategory === "bagus" &&
+          !m.eyesClosed;
+        if (isCleanSingle) {
+          nextDecision = {
+            ...m.decision,
+            status: "keep",
+            starRating: m.decision.starRating || (asgn.qualityScore >= 78 ? 4 : 3),
+            colorLabel: m.decision.colorLabel === "none" ? "green" : m.decision.colorLabel,
+            updatedAt: now,
+          };
+        } else if (m.eyesClosed || (m.probabilities.blur ?? 0) >= (settings.thresholds.blur + 0.12)) {
+          nextDecision = {
+            ...m.decision,
+            status: "reject",
+            colorLabel: m.decision.colorLabel === "none" ? "red" : m.decision.colorLabel,
+            updatedAt: now,
+          };
+        }
       }
     }
 

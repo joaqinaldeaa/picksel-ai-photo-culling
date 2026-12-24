@@ -34,7 +34,7 @@ function OsciCanvas({ active }: { active: boolean }) {
     const H = canvas.height;
 
     const draw = () => {
-      tRef.current += active ? 0.045 : 0.008;
+      tRef.current += active ? 0.022 : 0.006;
       const t = tRef.current;
 
       ctx.clearRect(0, 0, W, H);
@@ -69,7 +69,7 @@ function OsciCanvas({ active }: { active: boolean }) {
 
       // Cursor beam
       if (active) {
-        const cx = ((t * 55) % W);
+        const cx = ((t * 30) % W);
         ctx.beginPath();
         ctx.strokeStyle = "rgba(229,185,94,0.9)";
         ctx.lineWidth = 1;
@@ -290,7 +290,7 @@ export function AnalysisProgress({
             ))}
             {/* fill */}
             <div
-              className="h-full relative transition-all duration-300"
+              className="h-full relative transition-[width] duration-150 ease-out"
               style={{
                 width: `${Math.min(100, pct)}%`,
                 background: isDone

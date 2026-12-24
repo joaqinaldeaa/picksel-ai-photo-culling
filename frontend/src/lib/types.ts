@@ -166,11 +166,11 @@ export interface UploadBatchResult {
 }
 
 export const DEFAULT_THRESHOLDS: ThresholdSettings = {
-  blur: 0.62,          // v4: tightened from 0.68 — catch genuinely soft shots
+  blur: 0.52,          // v5: strict — catches motion blur & soft focus reliably
   off_center: 0.55,
   poor_quality: 0.60,
-  overexposed: 0.72,   // kept from v3 — outdoor/flash photography is bright
-  underexposed: 0.58,  // v4: tightened from 0.62 — flag dark photos more reliably
+  overexposed: 0.72,   // outdoor/flash photography is bright; keep lenient
+  underexposed: 0.58,
 };
 
 export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
@@ -199,7 +199,7 @@ export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetCo
     compositionMode: "free",
     duplicateThreshold: 11,
     // Tolerant on overexposed (outdoor ceremonies are bright), strict on blur (eyes/expressions)
-    thresholds: { blur: 0.62, off_center: 0.72, poor_quality: 0.65, overexposed: 0.78, underexposed: 0.65 },
+    thresholds: { blur: 0.52, off_center: 0.72, poor_quality: 0.65, overexposed: 0.78, underexposed: 0.65 },
   },
   portrait: {
     id: "portrait",
@@ -207,8 +207,8 @@ export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetCo
     shortDesc: "Prioritas fokus mata 1:1, highlight kulit, dan Rule of Thirds.",
     compositionMode: "thirds",
     duplicateThreshold: 10,
-    // Studio lighting is controlled so overexposed threshold can be moderate
-    thresholds: { blur: 0.60, off_center: 0.55, poor_quality: 0.60, overexposed: 0.70, underexposed: 0.62 },
+    // Studio lighting controlled — strict blur, moderate composition
+    thresholds: { blur: 0.52, off_center: 0.55, poor_quality: 0.60, overexposed: 0.70, underexposed: 0.62 },
   },
   event_lowlight: {
     id: "event_lowlight",
@@ -226,7 +226,7 @@ export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetCo
     compositionMode: "free",
     duplicateThreshold: 13,
     // Strict on blur (action must be frozen), lenient on exposure (harsh outdoor light)
-    thresholds: { blur: 0.58, off_center: 0.78, poor_quality: 0.68, overexposed: 0.76, underexposed: 0.68 },
+    thresholds: { blur: 0.48, off_center: 0.78, poor_quality: 0.68, overexposed: 0.76, underexposed: 0.68 },
   },
   architecture: {
     id: "architecture",
@@ -235,7 +235,7 @@ export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetCo
     compositionMode: "center",
     duplicateThreshold: 9,
     // Strictest on sharpness and composition; moderate overexposed tolerance for exteriors
-    thresholds: { blur: 0.58, off_center: 0.52, poor_quality: 0.55, overexposed: 0.70, underexposed: 0.58 },
+    thresholds: { blur: 0.48, off_center: 0.52, poor_quality: 0.55, overexposed: 0.70, underexposed: 0.58 },
   },
 };
 

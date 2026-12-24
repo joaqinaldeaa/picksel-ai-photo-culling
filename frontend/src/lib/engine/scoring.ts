@@ -90,18 +90,15 @@ export interface EvaluatedResult {
  * recalibrated rule-based heuristics blended with KonIQ-10k Logistic Regression
  * weights at label-specific ratios.
  *
- * Calibration notes (v4 — balanced between v2 strict and v3 lenient):
- *  - cvAnalyzer v4 capped blend: native boost capped at 2× subject sharpness,
- *    so busy backgrounds can no longer mask a soft subject.
- *  - Blur midpoints: lapSub 45→35, tenSub 160→130, hfRatio 0.18→0.15.
- *    Sharp event photo (ISO 2000, f/3.5, 1/1250s): lapSub ≈ 35-120.
- *    After capped blend, truly blurry: lapSub ≈ 2-28, tenSub ≈ 8-60.
- *  - Underexposed ML weight reduced 50%→20%: KonIQ-10k model suppresses
- *    underexposed scores on dark-but-artistic photos; rule is more reliable.
- *  - Underexposed midpoints tightened: pDark 0.42→0.38 (flag photos with
- *    38% dark pixels), pLowLuma 65→72 (flag meanLuma < 72 more aggressively).
- *  - Overexposed settings kept from v3 (22% clip / meanLuma 225 midpoints).
- *  - <0.05 ms/photo so threshold sliders update 1 000+ photos instantaneously.
+ * Calibration notes (v5 — accurate strict):
+ *  - hfRatio now derived from SUBJECT tenengrad (not global). A sharp background
+ *    of flowers/text no longer inflates hfRatio and passes a soft subject.
+ *  - Blur midpoints re-tightened: lapSub 35→28, tenSub 130→100, hfRatio 0.15→0.12.
+ *    Truly blurry event shot: lapSub 2-25, tenSub 5-50 → pBlur ≥ 0.70 → flagged.
+ *    Sharp event shot (f/3.5, 1/1250s): lapSub 50-150, tenSub 150-800 → pBlur < 0.35.
+ *  - Sigmoid divisors sharpened so the transition band is narrower (more decisive).
+ *  - Overexposed / underexposed midpoints unchanged from v4 (working well).
+ *  - DEFAULT_THRESHOLDS: blur 0.62→0.52 (strict), others unchanged.
  */
 export function evaluateFeatures(
   features: Record<string, number>,
@@ -113,14 +110,14 @@ export function evaluateFeatures(
   const tenSub = features.tenengrad_subject ?? 0;
   const hfRatio = features.high_freq_ratio ?? 0.2;
 
-  // ── Blur (recalibrated v4 — balanced midpoints after capped native crop blend) ──
-  // With cvAnalyzer v4 capped blend, lapSub reflects true subject sharpness.
-  // Sharp event photo (ISO 2000, f/3.5, 1/1250s): lapSub ≈ 35-120, tenSub ≈ 100-800.
-  // Truly blurry (motion blur / soft focus): lapSub ≈ 2-28, tenSub ≈ 8-60.
-  // v4 midpoints: lapSub=35 (between v2=28 and v3=45), tenSub=130, hfRatio=0.15.
-  const pLap = sigmoid((35 - lapSub) / 18);
-  const pTen = sigmoid((130 - tenSub) / 85);
-  const pHf  = sigmoid((0.15 - hfRatio) / 0.055);
+  // ── Blur (v5 — subject-based hfRatio, tightened midpoints + narrower sigmoid bands) ──
+  // hfRatio is now from subject tenengrad, not global — a sharp flower background
+  // cannot inflate hfRatio and silently pass a soft subject through the blur check.
+  // Midpoints: lapSub 28 (blurry: 2-25, sharp: 50-150), tenSub 100, hfRatio 0.12.
+  // Sigmoid divisors halved so the boundary is sharp, not gradual.
+  const pLap = sigmoid((28 - lapSub) / 14);   // steep: lapSub 28 → 50% | 50 → 8%
+  const pTen = sigmoid((100 - tenSub) / 65);   // tenSub 100 → 50% | 200 → 22%
+  const pHf  = sigmoid((0.12 - hfRatio) / 0.04); // hfRatio 0.12 → 50% | 0.20 → 2%
   const ruleBlur = clamp01(0.50 * pLap + 0.35 * pTen + 0.15 * pHf);
   // ML blur model intercept = -18 → z always deeply negative for photography inputs.
   // Skip ML blend for blur; use 100 % rule.

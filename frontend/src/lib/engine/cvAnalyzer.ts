@@ -533,7 +533,7 @@ export async function analyzeImageInBrowser(
     const offsetThirds = Math.min(
       ...RULE_OF_THIRDS_POINTS.map(([tx, ty]) => Math.hypot(subj.cx - tx, subj.cy - ty))
     );
-    const hfRatio = Math.min(0.65, Math.sqrt(globalSharp.tenengrad) / 220);
+    const hfRatio = Math.min(0.65, Math.sqrt(subjSharp.tenengrad) / 220);
 
     const features: Record<string, number> = {
       laplacian_var_global: Number(globalSharp.lapVar.toFixed(2)),
