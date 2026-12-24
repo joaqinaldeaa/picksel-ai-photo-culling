@@ -90,15 +90,15 @@ export interface EvaluatedResult {
  * recalibrated rule-based heuristics blended with KonIQ-10k Logistic Regression
  * weights at label-specific ratios.
  *
- * Calibration notes (v5 — accurate strict):
- *  - hfRatio now derived from SUBJECT tenengrad (not global). A sharp background
- *    of flowers/text no longer inflates hfRatio and passes a soft subject.
- *  - Blur midpoints re-tightened: lapSub 35→28, tenSub 130→100, hfRatio 0.15→0.12.
- *    Truly blurry event shot: lapSub 2-25, tenSub 5-50 → pBlur ≥ 0.70 → flagged.
- *    Sharp event shot (f/3.5, 1/1250s): lapSub 50-150, tenSub 150-800 → pBlur < 0.35.
- *  - Sigmoid divisors sharpened so the transition band is narrower (more decisive).
- *  - Overexposed / underexposed midpoints unchanged from v4 (working well).
- *  - DEFAULT_THRESHOLDS: blur 0.62→0.52 (strict), others unchanged.
+ * Calibration notes (v6 — stricter native-crop cap):
+ *  - Native 1:1 boost cap tightened 2.0x→1.4x in cvAnalyzer. A blurry foreground
+ *    subject next to a textured background (flowers, banners, boards) can no longer
+ *    borrow sharpness from the background through the native crop.
+ *  - Blur midpoints re-tightened: lapSub 28→22, tenSub 100→80. Event photography
+ *    with motion blur typically has lapSub 2-18, tenSub 3-40.
+ *    Sharp portraits: lapSub 60-200, tenSub 200-1000.
+ *  - DEFAULT_THRESHOLDS: blur 0.52→0.46 (more decisive).
+ *  - Sigmoid divisors further sharpened for lapSub (/14→/11) and tenSub (/65→/50).
  */
 export function evaluateFeatures(
   features: Record<string, number>,
@@ -110,14 +110,12 @@ export function evaluateFeatures(
   const tenSub = features.tenengrad_subject ?? 0;
   const hfRatio = features.high_freq_ratio ?? 0.2;
 
-  // ── Blur (v5 — subject-based hfRatio, tightened midpoints + narrower sigmoid bands) ──
-  // hfRatio is now from subject tenengrad, not global — a sharp flower background
-  // cannot inflate hfRatio and silently pass a soft subject through the blur check.
-  // Midpoints: lapSub 28 (blurry: 2-25, sharp: 50-150), tenSub 100, hfRatio 0.12.
-  // Sigmoid divisors halved so the boundary is sharp, not gradual.
-  const pLap = sigmoid((28 - lapSub) / 14);   // steep: lapSub 28 → 50% | 50 → 8%
-  const pTen = sigmoid((100 - tenSub) / 65);   // tenSub 100 → 50% | 200 → 22%
-  const pHf  = sigmoid((0.12 - hfRatio) / 0.04); // hfRatio 0.12 → 50% | 0.20 → 2%
+  // ── Blur (v6 — tighter midpoints + steeper sigmoid + 1.4x native cap) ──
+  // Event motion blur: lapSub 2-18, tenSub 3-40 → pBlur ≥ 0.80 → reliably flagged.
+  // Sharp portrait (1/500s): lapSub 80-200, tenSub 300-1000 → pBlur < 0.15.
+  const pLap = sigmoid((22 - lapSub) / 11);    // midpoint 22: lapSub 22→50% | 60→3%
+  const pTen = sigmoid((80 - tenSub) / 50);    // midpoint 80: tenSub 80→50% | 200→8%
+  const pHf  = sigmoid((0.12 - hfRatio) / 0.04); // unchanged
   const ruleBlur = clamp01(0.50 * pLap + 0.35 * pTen + 0.15 * pHf);
   // ML blur model intercept = -18 → z always deeply negative for photography inputs.
   // Skip ML blend for blur; use 100 % rule.

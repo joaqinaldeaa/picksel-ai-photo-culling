@@ -502,15 +502,15 @@ export async function analyzeImageInBrowser(
           nativeCrop.h - 2
         );
         if (nativeSharp.lapVar > 0) {
-          // v4 capped blend: native 1:1 crop improves subject sharpness, but only
-          // up to 2× what the subject patch already shows. This prevents a sharp
-          // background (flowers, textures) from masking a soft subject — the old
-          // Math.max(subj, native * 1.15) with an uncapped native global value would
-          // let a busy scene background pass a blurry subject through the blur check.
-          const lapCap = subjSharp.lapVar * 2.0;
-          const tenCap = subjSharp.tenengrad * 2.0;
-          const nativeBoostLap = Math.min(nativeSharp.lapVar * 1.1, lapCap);
-          const nativeBoostTen = Math.min(nativeSharp.tenengrad * 1.1, tenCap);
+          // v6: cap tightened 2.0x→1.4x. A blurry subject in front of a sharp
+          // flower/banner background was getting its subjSharp doubled by the
+          // native 1:1 crop (which still includes some background). With 1.4x
+          // cap the boost is more conservative and a soft foreground subject
+          // cannot masquerade as sharp just because the background is detailed.
+          const lapCap = subjSharp.lapVar * 1.4;
+          const tenCap = subjSharp.tenengrad * 1.4;
+          const nativeBoostLap = Math.min(nativeSharp.lapVar * 1.05, lapCap);
+          const nativeBoostTen = Math.min(nativeSharp.tenengrad * 1.05, tenCap);
           subjSharp = {
             lapVar: Math.max(subjSharp.lapVar, nativeBoostLap),
             tenengrad: Math.max(subjSharp.tenengrad, nativeBoostTen),

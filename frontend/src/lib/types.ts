@@ -166,10 +166,10 @@ export interface UploadBatchResult {
 }
 
 export const DEFAULT_THRESHOLDS: ThresholdSettings = {
-  blur: 0.52,          // v5: strict — catches motion blur & soft focus reliably
+  blur: 0.46,          // v6: stricter — lapSub 22 midpoint, 1.4x native cap
   off_center: 0.55,
   poor_quality: 0.60,
-  overexposed: 0.72,   // outdoor/flash photography is bright; keep lenient
+  overexposed: 0.72,
   underexposed: 0.58,
 };
 
@@ -179,7 +179,7 @@ export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
   shootPreset: "wedding",
   cullingMode: "automated",
   strictness: "balanced",
-  duplicateThreshold: 10,
+  duplicateThreshold: 15,  // v2: raised 10→15 for burst frames with subject movement
 };
 
 export interface ShootPresetConfig {
@@ -197,9 +197,8 @@ export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetCo
     label: "Wedding & Resepsi",
     shortDesc: "Ketat pada mata tertutup & burst pose; longgar pada komposisi kreatif.",
     compositionMode: "free",
-    duplicateThreshold: 11,
-    // Tolerant on overexposed (outdoor ceremonies are bright), strict on blur (eyes/expressions)
-    thresholds: { blur: 0.52, off_center: 0.72, poor_quality: 0.65, overexposed: 0.78, underexposed: 0.65 },
+    duplicateThreshold: 15,
+    thresholds: { blur: 0.46, off_center: 0.72, poor_quality: 0.65, overexposed: 0.78, underexposed: 0.65 },
   },
   portrait: {
     id: "portrait",

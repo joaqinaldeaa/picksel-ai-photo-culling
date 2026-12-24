@@ -18,7 +18,6 @@ import {
   X,
 } from "lucide-react";
 import {
-  CATEGORY_TEXT_COLORS,
   COLOR_LABELS,
   GROUP_LABELS,
   GROUP_ORDER,
@@ -57,6 +56,16 @@ interface ReviewWorkspaceProps {
 
 type GridDensity = "compact" | "standard" | "large";
 type SpecialFilter = "all" | "ai_picks" | "duplicates" | "eyes_closed";
+
+/** Atomic Age hex colors per category (inline-style variant of CATEGORY_TEXT_COLORS) */
+const CATEGORY_HEX: Record<string, string> = {
+  bagus: "#7BD0A2",
+  blur: "#E5B95E",
+  off_center: "#9FC9DA",
+  poor_quality: "#D0A5C4",
+  overexposed: "#E57A50",
+  underexposed: "#A9A4C4",
+};
 
 interface UndoEntry {
   photoId: string;
@@ -456,7 +465,7 @@ export function ReviewWorkspace({
   const loupeIndex = loupePhotoId ? items.findIndex((i) => i.id === loupePhotoId) : -1;
 
   return (
-    <div className="flex flex-col bg-darkroom-canvas text-darkroom-ink lg:h-[calc(100vh-53px)] lg:overflow-hidden">
+    <div className="flex flex-col lg:h-[calc(100vh-53px)] lg:overflow-hidden" style={{ background: "#1A1C17", color: "rgba(220,210,185,0.9)" }}>
       {/* Main 3-Pane Studio Shell (Locked Sticky Height on Desktop — Fixes Audit Bug #15!) */}
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[240px_1fr] xl:grid-cols-[240px_1fr_340px]">
         {/* LEFT RAIL — AI Groups, Smart Filters & Decisions — Atomic Age Fallout */}
@@ -660,33 +669,49 @@ export function ReviewWorkspace({
         </aside>
 
         {/* CENTER — Pro Contact Sheet Toolbar + Scrollable Thumbnail Grid */}
-        <section className="flex min-h-0 flex-col bg-darkroom-canvas">
-          {/* Top Pro Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-darkroom-border bg-darkroom-surface/80 px-4 py-2.5">
+        <section className="flex min-h-0 flex-col" style={{ background: "#161812" }}>
+          {/* ── Top Pro Toolbar — Atomic Age Fallout ───────────────────────── */}
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"
+            style={{ borderBottom: "1px solid rgba(180,154,98,0.18)", background: "linear-gradient(180deg,#1E201A 0%,#161812 100%)" }}
+          >
             {/* Search & Sort */}
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-darkroom-muted" />
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2" style={{ color: "rgba(180,154,98,0.5)" }} />
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setPage(1);
-                  }}
+                  onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
                   placeholder="Cari file / EXIF..."
-                  className="w-36 rounded-[3px] border border-darkroom-border bg-darkroom-canvas py-1 pl-8 pr-2 font-mono text-[11px] text-darkroom-ink placeholder:text-darkroom-muted/70 outline-none focus:border-vermilion-500 sm:w-44"
+                  className="w-36 py-1 pl-8 pr-2 outline-none sm:w-44"
+                  style={{
+                    borderRadius: "2px",
+                    border: "1px solid rgba(140,117,68,0.3)",
+                    background: "#11100F",
+                    color: "var(--brass)",
+                    fontFamily: "var(--font-mono)",
+                    fontSize: "11px",
+                  }}
+                  onFocus={e => (e.currentTarget.style.borderColor = "rgba(229,185,94,0.6)")}
+                  onBlur={e => (e.currentTarget.style.borderColor = "rgba(140,117,68,0.3)")}
                 />
               </div>
 
               <select
                 aria-label="Urutkan"
                 value={sortBy}
-                onChange={(e) => {
-                  setSortBy(e.target.value as SortMode);
-                  setPage(1);
+                onChange={(e) => { setSortBy(e.target.value as SortMode); setPage(1); }}
+                style={{
+                  borderRadius: "2px",
+                  border: "1px solid rgba(140,117,68,0.3)",
+                  background: "#11100F",
+                  color: "var(--brass)",
+                  fontFamily: "var(--font-mono)",
+                  fontSize: "11px",
+                  padding: "4px 8px",
+                  outline: "none",
                 }}
-                className="rounded-[3px] border border-darkroom-border bg-darkroom-canvas px-2 py-1 font-mono text-[11px] text-darkroom-ink outline-none focus:border-vermilion-500"
               >
                 <option value="time">Urut: Waktu Ambil</option>
                 <option value="cluster">Urut: Grup Burst</option>
@@ -697,21 +722,22 @@ export function ReviewWorkspace({
               </select>
 
               {/* Density S/M/L */}
-              <div className="hidden items-center rounded-[3px] border border-darkroom-border bg-darkroom-canvas p-0.5 font-mono text-[10px] sm:flex">
-                {(
-                  [
-                    ["compact", "S"],
-                    ["standard", "M"],
-                    ["large", "L"],
-                  ] as Array<[GridDensity, string]>
-                ).map(([d, lbl]) => (
+              <div
+                className="hidden items-center p-0.5 sm:flex"
+                style={{ border: "1px solid rgba(140,117,68,0.3)", borderRadius: "2px", background: "#11100F", fontFamily: "var(--font-mono)", fontSize: "10px" }}
+              >
+                {([ ["compact", "S"], ["standard", "M"], ["large", "L"] ] as Array<[GridDensity, string]>).map(([d, lbl]) => (
                   <button
                     key={d}
                     type="button"
                     onClick={() => setDensity(d)}
-                    className={`rounded-[2px] px-2 py-0.5 ${
-                      density === d ? "bg-darkroom-elevated text-darkroom-ink" : "text-darkroom-muted"
-                    }`}
+                    style={{
+                      borderRadius: "2px",
+                      padding: "1px 8px",
+                      background: density === d ? "rgba(140,117,68,0.3)" : "transparent",
+                      color: density === d ? "var(--brass)" : "rgba(180,154,98,0.4)",
+                      fontFamily: "var(--font-mono)",
+                    }}
                   >
                     {lbl}
                   </button>
@@ -719,35 +745,40 @@ export function ReviewWorkspace({
               </div>
             </div>
 
-            {/* Action Controls */}
-            <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
-              <button
-                type="button"
-                onClick={openSurveyForFocused}
-                className="inline-flex items-center gap-1 rounded-[3px] border border-darkroom-border bg-darkroom-elevated px-2 py-1 text-darkroom-ink hover:border-vermilion-500"
-                title="Buka Survey Mode grup duplikat (N)"
-              >
-                <Layers className="h-3 w-3 text-vermilion-500" /> Survey (N)
-              </button>
-
-              <button
-                type="button"
-                onClick={openCompareFromSelection}
-                className="inline-flex items-center gap-1 rounded-[3px] border border-darkroom-border bg-darkroom-elevated px-2 py-1 text-darkroom-ink hover:border-darkroom-muted"
-                title="Bandingkan A/B (C)"
-              >
-                <Columns2 className="h-3 w-3" /> A/B (C)
-              </button>
+            {/* Action Buttons */}
+            <div className="flex flex-wrap items-center gap-1.5" style={{ fontFamily: "var(--font-mono)", fontSize: "10px" }}>
+              {[
+                { label: "Survey (N)", icon: Layers, onClick: openSurveyForFocused, active: false, accent: "brass" },
+                { label: "A/B (C)", icon: Columns2, onClick: openCompareFromSelection, active: false, accent: "none" },
+              ].map(({ label, icon: Icon, onClick, accent }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={onClick}
+                  className="inline-flex items-center gap-1 px-2 py-1 transition-all"
+                  style={{
+                    borderRadius: "2px",
+                    border: "1px solid rgba(140,117,68,0.3)",
+                    background: "rgba(255,255,255,0.03)",
+                    color: accent === "brass" ? "var(--brass)" : "rgba(220,210,185,0.6)",
+                  }}
+                  onMouseEnter={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(229,185,94,0.5)")}
+                  onMouseLeave={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(140,117,68,0.3)")}
+                >
+                  <Icon className="h-3 w-3" /> {label}
+                </button>
+              ))}
 
               <button
                 type="button"
                 onClick={() => setFaceCropGrid((v) => !v)}
-                className={`inline-flex items-center gap-1 rounded-[3px] border px-2 py-1 ${
-                  faceCropGrid
-                    ? "border-vermilion-500 bg-vermilion-500 text-white"
-                    : "border-darkroom-border bg-darkroom-elevated text-darkroom-muted hover:text-darkroom-ink"
-                }`}
-                title="Zoom wajah di semua kartu grid (F)"
+                className="inline-flex items-center gap-1 px-2 py-1 transition-all"
+                style={{
+                  borderRadius: "2px",
+                  border: faceCropGrid ? "1px solid var(--rust)" : "1px solid rgba(140,117,68,0.3)",
+                  background: faceCropGrid ? "rgba(185,99,60,0.15)" : "rgba(255,255,255,0.03)",
+                  color: faceCropGrid ? "var(--rust)" : "rgba(220,210,185,0.6)",
+                }}
               >
                 <User className="h-3 w-3" /> Wajah (F)
               </button>
@@ -755,12 +786,13 @@ export function ReviewWorkspace({
               <button
                 type="button"
                 onClick={() => setAutoAdvance((v) => !v)}
-                className={`inline-flex items-center gap-1 rounded-[3px] border px-2 py-1 ${
-                  autoAdvance
-                    ? "border-sage-500/60 bg-sage-600/15 text-sage-400"
-                    : "border-darkroom-border bg-darkroom-elevated text-darkroom-muted"
-                }`}
-                title="Otomatis maju ke foto berikutnya setelah K/R/1-5"
+                className="inline-flex items-center gap-1 px-2 py-1 transition-all"
+                style={{
+                  borderRadius: "2px",
+                  border: autoAdvance ? "1px solid rgba(77,129,126,0.5)" : "1px solid rgba(140,117,68,0.3)",
+                  background: autoAdvance ? "rgba(77,129,126,0.12)" : "rgba(255,255,255,0.03)",
+                  color: autoAdvance ? "var(--teal)" : "rgba(220,210,185,0.5)",
+                }}
               >
                 <FastForward className="h-3 w-3" /> Auto
               </button>
@@ -769,40 +801,42 @@ export function ReviewWorkspace({
                 type="button"
                 disabled={undoStack.length === 0 || saving}
                 onClick={() => void handleUndo()}
-                className="inline-flex items-center gap-1 rounded-[3px] border border-darkroom-border bg-darkroom-elevated px-2 py-1 text-darkroom-ink disabled:opacity-35"
+                className="inline-flex items-center gap-1 px-2 py-1 transition-all disabled:opacity-30"
+                style={{ borderRadius: "2px", border: "1px solid rgba(140,117,68,0.3)", background: "rgba(255,255,255,0.03)", color: "rgba(220,210,185,0.6)" }}
                 title="Batalkan aksi terakhir (Ctrl+Z)"
               >
                 <Undo2 className="h-3 w-3" />
               </button>
 
-              {/* Toggle Inspector on < xl viewports */}
               <button
                 type="button"
                 onClick={() => setMobileInspectorOpen((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-[3px] border border-darkroom-border bg-darkroom-elevated px-2 py-1 text-darkroom-ink xl:hidden"
-                title="Buka/Tutup Inspektor"
+                className="inline-flex items-center gap-1 px-2 py-1 xl:hidden"
+                style={{ borderRadius: "2px", border: "1px solid rgba(140,117,68,0.3)", background: "rgba(255,255,255,0.03)", color: "rgba(220,210,185,0.6)" }}
               >
                 <PanelRight className="h-3 w-3" />
               </button>
             </div>
           </div>
 
-          {/* Bulk Action Bar (Visible when items selected OR inside defect group) */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-darkroom-border bg-darkroom-canvas px-4 py-1.5 font-mono text-[10px]">
-            <div className="flex items-center gap-2 text-darkroom-muted">
+          {/* ── Bulk Action Bar ─────────────────────────────────────────────── */}
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 px-4 py-1.5"
+            style={{ borderBottom: "1px solid rgba(180,154,98,0.12)", background: "#13150F", fontFamily: "var(--font-mono)", fontSize: "10px" }}
+          >
+            <div className="flex items-center gap-2" style={{ color: "rgba(180,154,98,0.5)" }}>
               <button
                 type="button"
-                onClick={() => {
-                  if (allVisibleSelected) setSelectedIds(new Set());
-                  else setSelectedIds(new Set(items.map((i) => i.id)));
-                }}
-                className="text-darkroom-ink hover:text-vermilion-500"
+                onClick={() => { if (allVisibleSelected) setSelectedIds(new Set()); else setSelectedIds(new Set(items.map((i) => i.id))); }}
+                style={{ color: "rgba(220,210,185,0.7)" }}
+                onMouseEnter={e => ((e.currentTarget as HTMLButtonElement).style.color = "var(--brass)")}
+                onMouseLeave={e => ((e.currentTarget as HTMLButtonElement).style.color = "rgba(220,210,185,0.7)")}
               >
                 {allVisibleSelected ? "Batal Pilih Halaman" : `Pilih Halaman (${items.length})`}
               </button>
               <span>·</span>
               <span>
-                Menampilkan {items.length} dari {totalFiltered} foto
+                {items.length} / {totalFiltered} foto
                 {selectedIds.size > 0 ? ` · ${selectedIds.size} dipilih` : ""}
               </span>
             </div>
@@ -813,54 +847,35 @@ export function ReviewWorkspace({
                   <button
                     type="button"
                     disabled={saving}
-                    onClick={() =>
-                      void runBulkAction({ photoIds: Array.from(selectedIds), status: "keep" })
-                    }
-                    className="rounded-[2px] border border-sage-500/60 bg-sage-600/20 px-2 py-0.5 text-sage-400 hover:bg-sage-600/30"
+                    onClick={() => void runBulkAction({ photoIds: Array.from(selectedIds), status: "keep" })}
+                    style={{ borderRadius: "2px", border: "1px solid rgba(77,129,126,0.5)", background: "rgba(77,129,126,0.12)", color: "var(--teal)", padding: "2px 8px" }}
                   >
                     Simpan ({selectedIds.size})
                   </button>
                   <button
                     type="button"
                     disabled={saving}
-                    onClick={() =>
-                      void runBulkAction({ photoIds: Array.from(selectedIds), status: "reject" })
-                    }
-                    className="rounded-[2px] border border-vermilion-500/60 bg-vermilion-500/15 px-2 py-0.5 text-vermilion-500 hover:bg-vermilion-500/25"
+                    onClick={() => void runBulkAction({ photoIds: Array.from(selectedIds), status: "reject" })}
+                    style={{ borderRadius: "2px", border: "1px solid rgba(185,99,60,0.5)", background: "rgba(185,99,60,0.12)", color: "var(--rust)", padding: "2px 8px" }}
                   >
                     Tolak ({selectedIds.size})
                   </button>
                   <button
                     type="button"
                     disabled={saving}
-                    onClick={() =>
-                      void runBulkAction({ photoIds: Array.from(selectedIds), ignoreFlags: true })
-                    }
-                    className="rounded-[2px] border border-darkroom-border bg-darkroom-elevated px-2 py-0.5 text-darkroom-ink"
+                    onClick={() => void runBulkAction({ photoIds: Array.from(selectedIds), ignoreFlags: true })}
+                    style={{ borderRadius: "2px", border: "1px solid rgba(140,117,68,0.3)", background: "rgba(255,255,255,0.03)", color: "rgba(220,210,185,0.6)", padding: "2px 8px" }}
                   >
                     Abaikan Flag
                   </button>
                 </>
               ) : (
-                activeGroup !== "all" &&
-                activeGroup !== "bagus" && (
+                activeGroup !== "all" && activeGroup !== "bagus" && (
                   <button
                     type="button"
                     disabled={saving}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `Tolak semua foto yang BELUM DIPUTUSKAN di grup "${GROUP_LABELS[activeGroup]}"? Foto yang sudah ditandai Simpan tidak akan berubah.`
-                        )
-                      ) {
-                        void runBulkAction({
-                          group: activeGroup,
-                          status: "reject",
-                          onlyUndecided: true,
-                        });
-                      }
-                    }}
-                    className="rounded-[2px] border border-vermilion-500/50 bg-vermilion-500/10 px-2 py-0.5 text-vermilion-500 hover:bg-vermilion-500/20"
+                    onClick={() => { if (window.confirm(`Tolak semua foto yang BELUM DIPUTUSKAN di grup "${GROUP_LABELS[activeGroup]}"?`)) void runBulkAction({ group: activeGroup, status: "reject", onlyUndecided: true }); }}
+                    style={{ borderRadius: "2px", border: "1px solid rgba(185,99,60,0.4)", background: "rgba(185,99,60,0.08)", color: "var(--rust)", padding: "2px 8px" }}
                   >
                     Tolak Sisa Grup {GROUP_LABELS[activeGroup]}
                   </button>
@@ -870,7 +885,7 @@ export function ReviewWorkspace({
           </div>
 
           {errorMsg && (
-            <div className="mx-4 mt-3 flex items-center justify-between rounded-[3px] border border-vermilion-500/50 bg-vermilion-500/10 px-3 py-2 text-xs text-vermilion-500">
+            <div className="mx-4 mt-3 flex items-center justify-between rounded-[2px] px-3 py-2 text-xs font-mono" style={{ border: "1px solid rgba(185,99,60,0.5)", background: "rgba(185,99,60,0.08)", color: "var(--rust)" }}>
               <span>{errorMsg}</span>
               <button type="button" onClick={() => setErrorMsg(null)}>
                 <X className="h-3.5 w-3.5" />
@@ -878,27 +893,22 @@ export function ReviewWorkspace({
             </div>
           )}
 
-          {/* Scrollable Contact Sheet Grid */}
+          {/* ── Scrollable Contact Sheet Grid ──────────────────────────────── */}
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             {loading && items.length === 0 ? (
-              <div className="py-20 text-center font-mono text-xs text-darkroom-muted">
+              <div className="py-20 text-center font-mono text-xs" style={{ color: "rgba(180,154,98,0.4)" }}>
                 MEMUAT CONTACT SHEET...
               </div>
             ) : items.length === 0 ? (
-              <div className="rounded-[3px] border border-darkroom-border bg-darkroom-surface py-16 text-center">
-                <p className="text-sm text-darkroom-ink">Tidak ada foto yang cocok dengan filter ini.</p>
+              <div className="py-16 text-center rounded-[3px]" style={{ border: "1px solid rgba(140,117,68,0.2)", background: "rgba(255,255,255,0.02)" }}>
+                <p className="text-sm font-mono" style={{ color: "rgba(220,210,185,0.6)" }}>Tidak ada foto yang cocok.</p>
                 <button
                   type="button"
-                  onClick={() => {
-                    setActiveGroup("all");
-                    setDecisionFilter("all");
-                    setSpecialFilter("all");
-                    setMinStars(0);
-                    setColorFilter("all");
-                    setSearchQuery("");
-                    setPage(1);
-                  }}
-                  className="mt-3 rounded-[3px] border border-darkroom-border px-3 py-1.5 font-mono text-[11px] text-darkroom-ink hover:border-vermilion-500"
+                  onClick={() => { setActiveGroup("all"); setDecisionFilter("all"); setSpecialFilter("all"); setMinStars(0); setColorFilter("all"); setSearchQuery(""); setPage(1); }}
+                  className="mt-3 px-3 py-1.5 font-mono text-[11px] transition-all"
+                  style={{ borderRadius: "2px", border: "1px solid rgba(140,117,68,0.3)", color: "var(--brass)", background: "transparent" }}
+                  onMouseEnter={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(229,185,94,0.6)")}
+                  onMouseLeave={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(140,117,68,0.3)")}
                 >
                   Reset Semua Filter
                 </button>
@@ -921,97 +931,87 @@ export function ReviewWorkspace({
                     return (
                       <div
                         key={item.id}
-                        ref={(el) => {
-                          if (el) cardRefs.current.set(item.id, el);
-                          else cardRefs.current.delete(item.id);
-                        }}
+                        ref={(el) => { if (el) cardRefs.current.set(item.id, el); else cardRefs.current.delete(item.id); }}
                         onClick={() => setFocusedIndex(idx)}
                         onDoubleClick={() => setLoupePhotoId(item.id)}
-                        className={`group cursor-pointer overflow-hidden rounded-[3px] border bg-darkroom-surface transition ${
-                          isFocused
-                            ? "border-vermilion-500 ring-1 ring-vermilion-500/70"
+                        className="group cursor-pointer overflow-hidden transition-all"
+                        style={{
+                          borderRadius: "2px",
+                          border: isFocused
+                            ? "1px solid var(--brass)"
                             : isSelected
-                              ? "border-darkroom-ink/70"
-                              : "border-darkroom-border hover:border-darkroom-muted"
-                        }`}
+                              ? "1px solid rgba(220,210,185,0.5)"
+                              : "1px solid rgba(140,117,68,0.2)",
+                          background: "#11100F",
+                          boxShadow: isFocused ? "0 0 0 1px rgba(229,185,94,0.3), 0 0 12px rgba(229,185,94,0.08)" : "none",
+                        }}
                       >
-                        {/* Thumbnail Canvas */}
-                        <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#0E0D0C]">
+                        {/* Thumbnail */}
+                        <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#0A0908]">
                           {item.thumbUrl ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
                               src={item.thumbUrl}
                               alt={item.filename}
                               loading="lazy"
-                              style={
-                                faceCropGrid
-                                  ? {
-                                      objectPosition: `${cxPct}% ${cyPct}%`,
-                                      transform: `scale(${zoomScale})`,
-                                      transformOrigin: `${cxPct}% ${cyPct}%`,
-                                    }
-                                  : undefined
-                              }
-                              className={`h-full w-full object-cover transition duration-150 ${
-                                item.decision.status === "reject" ? "opacity-45 grayscale-[30%]" : ""
-                              }`}
+                              style={faceCropGrid ? { objectPosition: `${cxPct}% ${cyPct}%`, transform: `scale(${zoomScale})`, transformOrigin: `${cxPct}% ${cyPct}%` } : undefined}
+                              className={`h-full w-full object-cover transition duration-150 ${item.decision.status === "reject" ? "opacity-35 grayscale-[50%]" : ""}`}
                             />
                           ) : (
-                            <div className="flex h-full items-center justify-center font-mono text-[10px] text-darkroom-muted">
+                            <div className="flex h-full items-center justify-center font-mono text-[10px]" style={{ color: "rgba(180,154,98,0.4)" }}>
                               {isError ? "GAGAL DEKODE" : "MEMPROSES..."}
                             </div>
                           )}
 
-                          {/* Multi-select checkbox (Shift+Click range supported!) */}
+                          {/* Multi-select checkbox */}
                           <button
                             type="button"
                             onClick={(e) => handleCardSelectToggle(e, idx, item.id)}
                             aria-label={`Pilih ${item.filename}`}
-                            className={`absolute left-2 top-2 flex h-4 w-4 items-center justify-center rounded-[2px] border transition ${
-                              isSelected
-                                ? "border-vermilion-500 bg-vermilion-500 text-white"
-                                : "border-white/50 bg-black/50 text-transparent opacity-0 group-hover:opacity-100"
-                            }`}
+                            className="absolute left-2 top-2 flex h-4 w-4 items-center justify-center transition"
+                            style={{
+                              borderRadius: "2px",
+                              border: isSelected ? "1px solid var(--brass)" : "1px solid rgba(255,255,255,0.4)",
+                              background: isSelected ? "var(--brass)" : "rgba(0,0,0,0.5)",
+                              color: isSelected ? "#11100F" : "transparent",
+                              opacity: isSelected ? 1 : undefined,
+                            }}
                           >
                             <Check className="h-3 w-3" />
                           </button>
 
-                          {/* Top-right badges: Decision + Blink + Burst */}
+                          {/* Badges top-right */}
                           <div className="absolute right-1.5 top-1.5 flex flex-wrap justify-end gap-1">
                             {item.eyesClosed && (
-                              <span
-                                title="Mata tertutup terdeteksi"
-                                className="inline-flex items-center gap-0.5 rounded-[2px] bg-vermilion-500 px-1 py-0.5 font-mono text-[8px] font-semibold text-white"
-                              >
+                              <span className="inline-flex items-center gap-0.5 px-1 py-0.5 font-mono text-[8px] font-bold" style={{ borderRadius: "2px", background: "var(--rust)", color: "white" }}>
                                 <EyeOff className="h-2.5 w-2.5" /> KEDIP
                               </span>
                             )}
                             {item.decision.status === "keep" && (
-                              <span className="rounded-[2px] bg-sage-600 px-1.5 py-0.5 font-mono text-[8px] font-semibold text-white">
+                              <span className="px-1.5 py-0.5 font-mono text-[8px] font-bold" style={{ borderRadius: "2px", background: "var(--teal)", color: "white" }}>
                                 SIMPAN
                               </span>
                             )}
                             {item.decision.status === "reject" && (
-                              <span className="rounded-[2px] bg-vermilion-500 px-1.5 py-0.5 font-mono text-[8px] font-semibold text-white">
+                              <span className="px-1.5 py-0.5 font-mono text-[8px] font-bold" style={{ borderRadius: "2px", background: "var(--rust)", color: "white" }}>
                                 TOLAK
                               </span>
                             )}
                           </div>
 
-                          {/* Bottom-left Burst Stack pill */}
+                          {/* Burst pill bottom-left */}
                           {item.clusterId && (item.clusterSize ?? 1) > 1 && (
                             <button
                               type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSurveyClusterId(item.clusterId!);
+                              onClick={(e) => { e.stopPropagation(); setSurveyClusterId(item.clusterId!); }}
+                              className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 font-mono text-[8px] font-medium backdrop-blur-sm transition-all"
+                              style={{
+                                borderRadius: "2px",
+                                background: item.isClusterPick ? "rgba(77,129,126,0.9)" : "rgba(0,0,0,0.75)",
+                                color: item.isClusterPick ? "white" : "rgba(220,210,185,0.8)",
+                                border: item.isClusterPick ? "1px solid var(--teal)" : "1px solid rgba(140,117,68,0.3)",
                               }}
-                              className={`absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 rounded-[2px] px-1.5 py-0.5 font-mono text-[8px] font-medium backdrop-blur-sm ${
-                                item.isClusterPick
-                                  ? "bg-sage-600/90 text-white"
-                                  : "bg-darkroom-canvas/85 text-darkroom-ink hover:bg-vermilion-500 hover:text-white"
-                              }`}
-                              title="Klik untuk buka Survey Mode grup burst ini"
+                              title="Klik untuk buka Survey Mode"
                             >
                               <Layers className="h-2.5 w-2.5" />
                               {item.isClusterPick ? `AI PICK · ${item.clusterSize}` : `BURST · ${item.clusterSize}`}
@@ -1019,45 +1019,27 @@ export function ReviewWorkspace({
                           )}
                         </div>
 
-                        {/* Card Footer — Fixed Pending/Error labeling (Audit Bug #7!) */}
-                        <div className="px-2.5 py-2">
+                        {/* Card footer */}
+                        <div className="px-2.5 py-2" style={{ background: "#0D0E0A" }}>
                           <div className="flex items-center justify-between gap-1.5">
-                            <p className="truncate font-mono text-[10px] font-medium text-darkroom-ink">
+                            <p className="truncate font-mono text-[10px] font-medium" style={{ color: "rgba(220,210,185,0.8)" }}>
                               {item.filename}
                             </p>
                             <div className="flex shrink-0 items-center gap-1">
-                              {colorObj && (
-                                <span
-                                  className="h-2 w-2 rounded-full"
-                                  style={{ backgroundColor: colorObj.hex }}
-                                />
-                              )}
+                              {colorObj && <span className="h-2 w-2 rounded-full" style={{ backgroundColor: colorObj.hex }} />}
                               {stars > 0 && (
-                                <span className="inline-flex items-center font-mono text-[9px] text-[#D9A14A]">
-                                  <Star className="mr-0.5 h-2.5 w-2.5 fill-[#D9A14A]" />
-                                  {stars}
+                                <span className="inline-flex items-center font-mono text-[9px]" style={{ color: "var(--brass)" }}>
+                                  <Star className="mr-0.5 h-2.5 w-2.5 fill-[var(--brass)]" />{stars}
                                 </span>
                               )}
                             </div>
                           </div>
 
                           <div className="mt-0.5 flex items-center justify-between gap-1 font-mono text-[9px]">
-                            <span
-                              className={
-                                isPending
-                                  ? CATEGORY_TEXT_COLORS.pending
-                                  : isError
-                                    ? CATEGORY_TEXT_COLORS.error
-                                    : CATEGORY_TEXT_COLORS[item.effectiveCategory] ?? "text-darkroom-muted"
-                              }
-                            >
-                              {isPending
-                                ? "MENUNGGU ANALISIS"
-                                : isError
-                                  ? "GAGAL ANALISIS"
-                                  : (GROUP_LABELS[item.effectiveCategory as GroupKey] ?? item.effectiveCategory).toUpperCase()}
+                            <span style={{ color: isPending ? "rgba(140,117,68,0.45)" : isError ? "var(--rust)" : CATEGORY_HEX[item.effectiveCategory] ?? "rgba(180,154,98,0.55)" }}>
+                              {isPending ? "MENUNGGU" : isError ? "GAGAL" : (GROUP_LABELS[item.effectiveCategory as GroupKey] ?? item.effectiveCategory).toUpperCase()}
                             </span>
-                            <span className="truncate text-darkroom-muted">
+                            <span className="truncate" style={{ color: "rgba(140,117,68,0.6)" }}>
                               {item.exifSummary || (item.qualityScore ? `Skor ${item.qualityScore.toFixed(0)}` : "")}
                             </span>
                           </div>
@@ -1074,18 +1056,24 @@ export function ReviewWorkspace({
                       type="button"
                       disabled={page <= 1}
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      className="rounded-[3px] border border-darkroom-border px-3 py-1 text-darkroom-ink disabled:opacity-40"
+                      className="px-3 py-1 transition-all disabled:opacity-30"
+                      style={{ borderRadius: "2px", border: "1px solid rgba(140,117,68,0.3)", color: "var(--brass)", background: "transparent" }}
+                      onMouseEnter={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(229,185,94,0.6)")}
+                      onMouseLeave={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(140,117,68,0.3)")}
                     >
                       Sebelumnya
                     </button>
-                    <span className="text-darkroom-muted">
-                      Halaman {page} / {totalPages}
+                    <span style={{ color: "rgba(180,154,98,0.5)", fontFamily: "var(--font-mono)" }}>
+                      {page} / {totalPages}
                     </span>
                     <button
                       type="button"
                       disabled={page >= totalPages}
                       onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                      className="rounded-[3px] border border-darkroom-border px-3 py-1 text-darkroom-ink disabled:opacity-40"
+                      className="px-3 py-1 transition-all disabled:opacity-30"
+                      style={{ borderRadius: "2px", border: "1px solid rgba(140,117,68,0.3)", color: "var(--brass)", background: "transparent" }}
+                      onMouseEnter={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(229,185,94,0.6)")}
+                      onMouseLeave={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(140,117,68,0.3)")}
                     >
                       Berikutnya
                     </button>
@@ -1096,50 +1084,41 @@ export function ReviewWorkspace({
           </div>
         </section>
 
-        {/* RIGHT PERSISTENT INSPECTOR (Uses fast thumbUrl — Fixes Audit Bug #15!) */}
+        {/* RIGHT PERSISTENT INSPECTOR — Atomic Age Fallout */}
         <aside
-          className={`${
-            mobileInspectorOpen
-              ? "fixed inset-y-[53px] right-0 z-40 w-[340px] shadow-2xl"
-              : "hidden xl:flex"
-          } flex-col overflow-y-auto border-l border-darkroom-border bg-darkroom-surface p-4`}
+          className={`${mobileInspectorOpen ? "fixed inset-y-[53px] right-0 z-40 w-[340px] shadow-2xl" : "hidden xl:flex"} flex-col overflow-y-auto p-4`}
+          style={{ borderLeft: "1px solid rgba(180,154,98,0.18)", background: "linear-gradient(180deg,#1A1C17 0%,#161812 100%)" }}
         >
           {mobileInspectorOpen && (
             <div className="mb-3 flex items-center justify-between xl:hidden">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-darkroom-muted">
-                Inspektor Foto
-              </span>
+              <span className="stencil text-[var(--brass)] text-[9px] tracking-[0.18em]">Inspektor Foto</span>
               <button type="button" onClick={() => setMobileInspectorOpen(false)}>
-                <X className="h-4 w-4 text-darkroom-muted" />
+                <X className="h-4 w-4" style={{ color: "rgba(180,154,98,0.5)" }} />
               </button>
             </div>
           )}
 
           {focusedDetail ? (
             <div className="space-y-4">
-              {/* Compact Preview using fast 480px thumbUrl (zero 45MP decode lag!) */}
               <div
                 onClick={() => setLoupePhotoId(focusedDetail.id)}
-                className="group relative aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-[3px] border border-darkroom-border bg-[#0E0D0C]"
+                className="group relative aspect-[4/3] w-full cursor-zoom-in overflow-hidden bg-[#0A0908]"
+                style={{ borderRadius: "2px", border: "1px solid rgba(140,117,68,0.25)" }}
               >
                 {(focusedDetail.thumbUrl ?? focusedDetail.originalUrl) && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={focusedDetail.thumbUrl ?? focusedDetail.originalUrl}
-                    alt={focusedDetail.filename}
-                    className="h-full w-full object-contain"
-                  />
+                  <img src={focusedDetail.thumbUrl ?? focusedDetail.originalUrl} alt={focusedDetail.filename} className="h-full w-full object-contain" />
                 )}
-                <span className="absolute bottom-1.5 right-1.5 rounded-[2px] bg-darkroom-canvas/85 px-1.5 py-0.5 font-mono text-[9px] text-darkroom-ink opacity-80 group-hover:opacity-100">
-                  Klik / Space = Loupe 1:1
+                <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 font-mono text-[9px] opacity-70 group-hover:opacity-100" style={{ borderRadius: "2px", background: "rgba(0,0,0,0.75)", color: "var(--brass)" }}>
+                  Space = Loupe 1:1
                 </span>
               </div>
 
               <div>
-                <h3 className="truncate font-mono text-xs font-medium text-darkroom-ink">
+                <h3 className="truncate font-mono text-xs font-medium" style={{ color: "rgba(220,210,185,0.9)" }}>
                   {focusedDetail.filename}
                 </h3>
-                <p className="mt-0.5 font-mono text-[10px] text-darkroom-muted">
+                <p className="mt-0.5 font-mono text-[10px]" style={{ color: "rgba(180,154,98,0.5)" }}>
                   {focusedDetail.width}×{focusedDetail.height}
                   {focusedDetail.exifSummary ? ` · ${focusedDetail.exifSummary}` : ""}
                 </p>
@@ -1148,39 +1127,35 @@ export function ReviewWorkspace({
               <PhotoInspectorPanel
                 detail={focusedDetail}
                 saving={saving}
-                onDecide={(patch) => {
-                  if (focusedItem) void applyDecision(focusedItem, patch, false);
-                }}
+                onDecide={(patch) => { if (focusedItem) void applyDecision(focusedItem, patch, false); }}
                 onOpenSurvey={(cid) => setSurveyClusterId(cid)}
               />
             </div>
           ) : (
-            <div className="flex h-full items-center justify-center text-center font-mono text-[11px] text-darkroom-muted">
+            <div className="flex h-full items-center justify-center text-center font-mono text-[11px]" style={{ color: "rgba(140,117,68,0.4)" }}>
               Pilih foto di Contact Sheet untuk melihat histogram, deteksi wajah, dan diagnostik AI.
             </div>
           )}
         </aside>
       </div>
 
-      {/* Bottom Keyboard Velocity Status Bar */}
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-darkroom-border bg-darkroom-surface px-4 py-1.5 font-mono text-[10px] text-darkroom-muted">
+      {/* Bottom Keyboard Velocity Status Bar — Atomic Age Fallout */}
+      <footer
+        className="flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 font-mono text-[10px]"
+        style={{ borderTop: "1px solid rgba(180,154,98,0.18)", background: "#11100F", color: "rgba(140,117,68,0.55)" }}
+      >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-          <span>[K/P] Simpan</span>
-          <span>[R/X] Tolak</span>
-          <span>[1–5] Bintang</span>
-          <span>[6–9] Warna</span>
-          <span>[N] Survey Burst</span>
-          <span>[F] Zoom Wajah</span>
-          <span>[C] A/B</span>
-          <span>[Space] Loupe 1:1</span>
-          <span>[Ctrl+Z] Undo</span>
+          {["[K/P] Simpan","[R/X] Tolak","[1–5] Bintang","[6–9] Warna","[N] Survey Burst","[F] Zoom Wajah","[C] A/B","[Space] Loupe 1:1","[Ctrl+Z] Undo"].map(k => (
+            <span key={k} style={{ color: "rgba(140,117,68,0.5)" }}>{k}</span>
+          ))}
         </div>
         <button
           type="button"
           onClick={onGoToExport}
-          className="inline-flex items-center gap-1 text-vermilion-500 hover:underline"
+          className="inline-flex items-center gap-1 transition-opacity hover:opacity-80"
+          style={{ color: "var(--rust)", fontFamily: "var(--font-mono)" }}
         >
-          Lanjut ke Ekspor Lightroom (.xmp) <ArrowRight className="h-3 w-3" />
+          Ekspor Lightroom (.xmp) <ArrowRight className="h-3 w-3" />
         </button>
       </footer>
 

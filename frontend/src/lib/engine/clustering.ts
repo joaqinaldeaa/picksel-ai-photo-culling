@@ -76,12 +76,20 @@ function parseIsoMs(iso?: string | null): number | null {
 
 /**
  * Group burst/near-duplicate photos using perceptual 64-bit dHash similarity +
- * EXIF capture time proximity (<= 20 seconds), then auto-pick the single strongest
+ * EXIF capture time proximity (<= 30 seconds), then auto-pick the single strongest
  * frame per cluster.
+ *
+ * v2 changes:
+ * - Default hammingThreshold raised 10→15: burst frames of moving subjects change
+ *   pose between shots, shifting dHash >10 bits even on identical scenes.
+ * - Time window extended 20s→30s: event photography sequential bursts.
+ * - When capturedAt is unavailable, fallback: compare against ALL recent clusters
+ *   purely on dHash (sorted by filename already implies shoot order).
+ * - Look-back window extended 14→20 recent clusters to catch long burst sequences.
  */
 export function clusterDuplicatesAndAutoPick(
   photos: ClusterablePhoto[],
-  hammingThreshold = 10
+  hammingThreshold = 15
 ): Map<string, ClusterAssignment> {
   const ordered = [...photos].sort((a, b) => {
     const ta = parseIsoMs(a.capturedAt);
@@ -96,12 +104,13 @@ export function clusterDuplicatesAndAutoPick(
     let placed = false;
     if (photo.dhash && clusters.length > 0) {
       const ts = parseIsoMs(photo.capturedAt);
-      // Compare against up to the last 14 recent clusters (captures burst sequences & alternating angles)
-      const startIdx = Math.max(0, clusters.length - 14);
+      // Compare against up to the last 20 recent clusters
+      const startIdx = Math.max(0, clusters.length - 20);
       for (let i = clusters.length - 1; i >= startIdx; i--) {
         const anchor = clusters[i][0];
         const anchorTs = parseIsoMs(anchor.capturedAt);
-        const timeOk = ts === null || anchorTs === null || Math.abs(ts - anchorTs) <= 20_000;
+        // Time check: allow match when either side has no timestamp (filename-ordered)
+        const timeOk = ts === null || anchorTs === null || Math.abs(ts - anchorTs) <= 30_000;
         if (timeOk && dhashHammingDistance(photo.dhash, anchor.dhash) <= hammingThreshold) {
           clusters[i].push(photo);
           placed = true;
