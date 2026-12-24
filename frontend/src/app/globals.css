@@ -1,4 +1,6 @@
-@import "tailwindcss";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
 /* ── Fonts ─────────────────────────────────────────────────────────────────── */
 /* next/font injects --font-sans, --font-serif, --font-mono, --font-display    */
