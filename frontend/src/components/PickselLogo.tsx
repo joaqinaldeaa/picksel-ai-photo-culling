@@ -63,3 +63,5 @@ export function PickselLogo({
     </span>
   );
 }
+
+export default PickselLogo;
