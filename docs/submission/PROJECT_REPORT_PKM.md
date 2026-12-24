@@ -4,13 +4,13 @@
 **Tanggal:** 24 Desember 2026
 **Produk:** Picksel — AI-Assisted Photo Culling Web Application
 **Live App:** https://picksel.vercel.app
-**Repositori:** https://github.com/joaqinaldeaa/picksel-ai-photo-culling
+**Repositori:** https://github.com/zee-312/Picksel
 
 ---
 
 ## 1. Latar Belakang
 
-Fotografer profesional menghasilkan **1.500–2.000+ foto per acara** (wedding, event, sesi potret). Proses *culling* — menyaring foto bagus dari foto buruk sebelum editing — adalah pekerjaan paling melelahkan dan repetitif dalam alur kerja fotografi. Pengambilan keputusan berulang ribuan kali menyebabkan *decision fatigue*, memperlambat pengiriman ke klien, dan menggeser energi kreatif fotografer dari editing ke pekerjaan mekanis.
+Fotografer profesional menghasilkan **1.500–2.000+ foto per acara** (wedding, event, sesi potret). Proses *culling* — menyaring foto bagus dari foto buruk sebelum editing — adalah pekerjaan paling melelahkan dan repetitif dalam alur kerja fotografi. Pengambilan keputusan berulang ribuan kali menyebabkan *decision fatigue*, memperlambat交付 ke klien, dan menggeser energi kreatif fotografer dari editing ke pekerjaan mekanis.
 
 Software culling komersial yang ada (berlangganan bulanan) mengirim foto klien ke cloud untuk diproses — menimbulkan risiko privasi data klien dan ketergantungan internet. Fotografer membutuhkan solusi yang cepat, privat, dan tetap memberi kendali artistik penuh.
 
@@ -130,11 +130,17 @@ Mitigasi untuk seluruh kelemahan: kontrol akhir selalu berada pada fotografer (o
 
 ---
 
-## 8. Referensi
+## 8. Pernyataan Penggunaan AI
+
+Lihat [`AI_USE_DECLARATION.md`](AI_USE_DECLARATION.md) untuk rincian lengkap. Ringkas: AI (Claude) digunakan sebagai asisten scaffolding kode, penyusunan dokumentasi, dan debugging. Derivasi label, pelatihan model, dan seluruh angka evaluasi berasal dari eksekusi pipeline nyata oleh tim di Google Colab — dapat direproduksi publik.
+
+---
+
+## 9. Referensi
 
 1. Hosu, V., Lin, H., Szirányi, T., & Saupe, D. (2020). KonIQ-10k: An Ecologically Valid Database for Deep Learning of Blind Image Quality Assessment. *IEEE Transactions on Image Processing*, 29, 4041–4056. https://doi.org/10.1109/TIP.2020.2967829
 2. KonIQ-10k Dataset Archive. DaRUS, University of Stuttgart. https://doi.org/10.18419/DARUS-2435
 3. Immerkaer, J. (1996). Fast noise variance estimation. *Computer Vision and Image Understanding*, 64(2), 300–302. https://doi.org/10.1006/cviu.1996.0026
 4. Google AI Edge. (2024). MediaPipe Face Landmarker. https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker
-5. FilterPixel. (2026). Best AI Tools for Photographers. https://filterpixel.com/best-ai-tools-photographers-2026
+5. FilterPixel. (2026). Best AI Tools for Photographers — market context on AI culling adoption. https://filterpixel.com/best-ai-tools-photographers-2026
 6. Pedregosa, F., et al. (2011). Scikit-learn: Machine Learning in Python. *Journal of Machine Learning Research*, 12, 2825–2830.
