@@ -1,98 +1,81 @@
-"use client";
-
 import Link from "next/link";
-import { PickselLogo } from "@/components/PickselLogo";
-import { Github } from "lucide-react";
+import PickselLogo from "@/components/PickselLogo";
 
-export function SiteFooter() {
+const links = {
+  Product: [
+    { label: "Overview",         href: "/product"          },
+    { label: "Features",         href: "/features"         },
+    { label: "How It Works",     href: "/how-it-works"     },
+    { label: "For Photographers",href: "/for-photographers"},
+  ],
+  Workspace: [
+    { label: "Start Culling",    href: "/app"             },
+    { label: "Dashboard",        href: "/app/dashboard"   },
+    { label: "Settings",         href: "/app/settings"    },
+  ],
+  Company: [
+    { label: "About",            href: "/about"           },
+    { label: "FAQ",              href: "/faq"             },
+    { label: "Contact",          href: "/contact"         },
+    { label: "Ethics & Data",    href: "/ethics"          },
+  ],
+  Legal: [
+    { label: "Privacy",          href: "/privacy"         },
+    { label: "Terms",            href: "/terms"           },
+    { label: "GitHub",           href: "https://github.com/joaqinaldeaa/picksel-ai-photo-culling" },
+  ],
+};
+
+export default function SiteFooter() {
   return (
-    <footer className="border-t border-paper-border bg-paper-canvas">
-      <div className="mx-auto max-w-7xl px-6 py-14">
-        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Brand column */}
-          <div className="lg:col-span-2">
-            <PickselLogo theme="light" size={22} showWordmark />
-            <p className="mt-4 max-w-xs text-sm leading-relaxed text-paper-muted">
-              AI-assisted photo culling for photographers. 100% local — your photos
-              never leave your machine.
-            </p>
-            <div className="mt-5 flex items-center gap-3">
-              <a
-                href="https://github.com/joaqinaldeaa/picksel-ai-photo-culling"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-[4px] border border-paper-border px-3 py-1.5 font-mono text-[11px] text-paper-muted hover:border-paper-ink hover:text-paper-ink transition"
-                aria-label="View on GitHub"
-              >
-                <Github className="h-3.5 w-3.5" />
-                Source on GitHub
-              </a>
+    <footer className="bg-[var(--charcoal)] text-[var(--border-warm)] mt-24">
+      <div className="max-w-7xl mx-auto px-5 py-16">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-10">
+          {/* Brand */}
+          <div className="col-span-2 md:col-span-1">
+            <div className="flex items-center gap-2 mb-4">
+              <PickselLogo size={28} className="text-white" />
+              <span className="text-sm font-semibold text-white">Picksel</span>
             </div>
+            <p className="text-xs leading-relaxed opacity-70 max-w-[200px]">
+              AI-assisted photo culling. Runs locally on your machine — your photos never leave your computer.
+            </p>
+            <p className="mt-4 text-xs opacity-50 font-mono">
+              EnsembleMultiLabel · KonIQ-10k<br />
+              Acc 96.98% · Macro-F1 89.60%
+            </p>
           </div>
 
-          {/* Product links */}
-          <div>
-            <h3 className="mb-4 font-mono text-[11px] uppercase tracking-[0.12em] text-paper-muted">
-              Product
-            </h3>
-            <ul className="space-y-2.5 text-sm text-paper-muted">
-              {[
-                { label: "Open Studio", href: "/workspace" },
-                { label: "How It Works", href: "/#how-it-works" },
-                { label: "Features", href: "/#features" },
-              ].map((l) => (
-                <li key={l.href}>
-                  <Link href={l.href} className="hover:text-paper-ink transition-colors">
-                    {l.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Learn links */}
-          <div>
-            <h3 className="mb-4 font-mono text-[11px] uppercase tracking-[0.12em] text-paper-muted">
-              Learn
-            </h3>
-            <ul className="space-y-2.5 text-sm text-paper-muted">
-              {[
-                { label: "About", href: "/about" },
-                { label: "Dataset & Ethics", href: "/ethics" },
-                { label: "GitHub Repo", href: "https://github.com/joaqinaldeaa/picksel-ai-photo-culling" },
-              ].map((l) => (
-                <li key={l.href}>
-                  <Link
-                    href={l.href}
-                    {...(l.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                    className="hover:text-paper-ink transition-colors"
-                  >
-                    {l.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {/* Links */}
+          {Object.entries(links).map(([col, items]) => (
+            <div key={col}>
+              <p className="text-xs font-semibold uppercase tracking-widest opacity-50 mb-3">
+                {col}
+              </p>
+              <ul className="space-y-2">
+                {items.map((it) => (
+                  <li key={it.href}>
+                    <Link
+                      href={it.href}
+                      target={it.href.startsWith("http") ? "_blank" : undefined}
+                      rel={it.href.startsWith("http") ? "noopener noreferrer" : undefined}
+                      className="text-sm opacity-70 hover:opacity-100 transition-opacity"
+                    >
+                      {it.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </div>
 
-        {/* Bottom bar */}
-        <div className="mt-12 flex flex-col gap-2 border-t border-paper-border pt-8 sm:flex-row sm:items-center sm:justify-between">
-          <p className="font-mono text-[11px] text-paper-muted">
-            © {new Date().getFullYear()} Picksel. MIT License.
-          </p>
-          <p className="font-mono text-[11px] text-paper-muted">
-            Trained on{" "}
-            <a
-              href="https://doi.org/10.18419/DARUS-2435"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline underline-offset-2 hover:text-paper-ink"
-            >
-              KonIQ-10k
-            </a>{" "}
-            · 10,073 photos · Acc 96.98% · Macro-F1 89.60%
-          </p>
-        </div>
+        <div className="divider mt-14 opacity-20" />
+
+        <p className="mt-6 text-xs opacity-40 text-center">
+          © {new Date().getFullYear()} Picksel. Open-source photo culling software.
+          Model trained on KonIQ-10k (10,073 images) under IQA research license.
+        </p>
       </div>
     </footer>
   );
