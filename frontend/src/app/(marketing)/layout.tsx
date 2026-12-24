@@ -4,7 +4,9 @@ import RevealProvider from "@/components/RevealProvider";
 
 export default function MarketingLayout({
   children,
-}: { children: React.ReactNode }) {
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <>
       <SiteNav />
