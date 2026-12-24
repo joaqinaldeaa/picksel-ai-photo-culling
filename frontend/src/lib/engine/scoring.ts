@@ -109,13 +109,14 @@ export function evaluateFeatures(
   const tenSub = features.tenengrad_subject ?? 0;
   const hfRatio = features.high_freq_ratio ?? 0.2;
 
-  // ── Blur (recalibrated for 512 px canvas) ────────────────────────────────
-  // Sharp event photo at 512 px: lapSub ≈ 20-120, tenSub ≈ 80-800.
-  // Truly blurry (motion/soft): lapSub ≈ 2-20, tenSub ≈ 10-80.
-  // Midpoints: lapSub=28 (50 % blur), tenSub=120, hfRatio=0.12.
-  const pLap = sigmoid((28 - lapSub) / 16);
-  const pTen = sigmoid((120 - tenSub) / 80);
-  const pHf  = sigmoid((0.12 - hfRatio) / 0.04);
+  // ── Blur (recalibrated v3 — fix Math.min→Math.max in cvAnalyzer native crop) ──
+  // With the native crop bug fixed, lapSub now reflects the TRUE sharpness.
+  // Sharp event photo (ISO 2000, f/3.5, 1/1250s): lapSub ≈ 35-150, tenSub ≈ 100-900.
+  // Truly blurry (motion blur / soft focus): lapSub ≈ 2-25, tenSub ≈ 8-70.
+  // Midpoints raised: lapSub=45 (50 % blur point), tenSub=160, hfRatio=0.18.
+  const pLap = sigmoid((45 - lapSub) / 20);
+  const pTen = sigmoid((160 - tenSub) / 100);
+  const pHf  = sigmoid((0.18 - hfRatio) / 0.06);
   const ruleBlur = clamp01(0.50 * pLap + 0.35 * pTen + 0.15 * pHf);
   // ML blur model intercept = -18 → z always deeply negative for photography inputs.
   // Skip ML blend for blur; use 100 % rule.
@@ -142,18 +143,18 @@ export function evaluateFeatures(
   const pLowRes = sigmoid((380 - minDim) / 80);
   const rulePoor = clamp01(Math.max(pNoise, pBlock, 0.85 * pLowRes));
 
-  // ── Overexposed (recalibrated) ────────────────────────────────────────────
-  // KonIQ-10k training mean_luma = 109. The ML outputs p≈1 for ANY photo with
-  // meanLuma > 130 (outdoor event photography), causing mass false positives.
-  // Fix: reduce ML weight to 15 %; recalibrate rule midpoints for real photography.
-  //   meanLuma midpoint: 215 (truly washed-out) instead of 185.
-  //   clipped midpoint:  0.14 (14 % clipped) instead of 0.06.
+  // ── Overexposed (recalibrated v3) ─────────────────────────────────────────
+  // Real event photography with fill-flash: mean_luma 130-170 is NORMAL.
+  // Only flag truly washed-out images: pct_clipped > 22 % OR mean_luma > 225.
+  //   pClip midpoint raised: 0.14 → 0.22 (22 % clipped pixels)
+  //   pBright midpoint raised: 215 → 225 (truly washed out)
+  //   pP95 kept at 250 (top 5 % fully saturated)
   const clipped  = features.pct_clipped_highlights ?? 0;
   const meanLuma = features.mean_luminance          ?? 128;
   const p95      = features.p95_luminance           ?? 220;
-  const pClip   = sigmoid((clipped - 0.14) / 0.045);  // 50 % at 14 % clipped
-  const pBright = sigmoid((meanLuma - 215) / 18);      // 50 % at meanLuma=215
-  const pP95    = sigmoid((p95 - 250) / 4);
+  const pClip   = sigmoid((clipped - 0.22) / 0.055);  // 50 % at 22 % clipped
+  const pBright = sigmoid((meanLuma - 225) / 18);      // 50 % at meanLuma=225
+  const pP95    = sigmoid((p95 - 252) / 3);
   const ruleOver = clamp01(0.55 * pClip + 0.35 * pBright + 0.10 * pP95);
   // 15 % ML weight to retain slight learned signal without dominating
   const mlOver = predictTrainedLinearProb("overexposed", features);

@@ -166,11 +166,11 @@ export interface UploadBatchResult {
 }
 
 export const DEFAULT_THRESHOLDS: ThresholdSettings = {
-  blur: 0.60,
+  blur: 0.68,          // raised from 0.60 — prevents labeling sharp event photos as blur
   off_center: 0.55,
-  poor_quality: 0.58,
-  overexposed: 0.65,
-  underexposed: 0.60,
+  poor_quality: 0.60,
+  overexposed: 0.72,   // raised from 0.65 — outdoor/flash photography is bright
+  underexposed: 0.62,
 };
 
 export const DEFAULT_SESSION_SETTINGS: SessionSettings = {
@@ -199,7 +199,7 @@ export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetCo
     compositionMode: "free",
     duplicateThreshold: 11,
     // Tolerant on overexposed (outdoor ceremonies are bright), strict on blur (eyes/expressions)
-    thresholds: { blur: 0.55, off_center: 0.70, poor_quality: 0.62, overexposed: 0.72, underexposed: 0.60 },
+    thresholds: { blur: 0.62, off_center: 0.72, poor_quality: 0.65, overexposed: 0.78, underexposed: 0.65 },
   },
   portrait: {
     id: "portrait",
@@ -208,7 +208,7 @@ export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetCo
     compositionMode: "thirds",
     duplicateThreshold: 10,
     // Studio lighting is controlled so overexposed threshold can be moderate
-    thresholds: { blur: 0.52, off_center: 0.55, poor_quality: 0.55, overexposed: 0.65, underexposed: 0.60 },
+    thresholds: { blur: 0.60, off_center: 0.55, poor_quality: 0.60, overexposed: 0.70, underexposed: 0.62 },
   },
   event_lowlight: {
     id: "event_lowlight",
@@ -217,7 +217,7 @@ export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetCo
     compositionMode: "free",
     duplicateThreshold: 10,
     // Very lenient on overexposed/underexposed for mixed lighting; moderate on blur
-    thresholds: { blur: 0.58, off_center: 0.75, poor_quality: 0.72, overexposed: 0.80, underexposed: 0.78 },
+    thresholds: { blur: 0.65, off_center: 0.78, poor_quality: 0.75, overexposed: 0.84, underexposed: 0.82 },
   },
   sports: {
     id: "sports",
@@ -226,7 +226,7 @@ export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetCo
     compositionMode: "free",
     duplicateThreshold: 13,
     // Strict on blur (action must be frozen), lenient on exposure (harsh outdoor light)
-    thresholds: { blur: 0.50, off_center: 0.75, poor_quality: 0.65, overexposed: 0.72, underexposed: 0.65 },
+    thresholds: { blur: 0.58, off_center: 0.78, poor_quality: 0.68, overexposed: 0.76, underexposed: 0.68 },
   },
   architecture: {
     id: "architecture",
@@ -235,7 +235,7 @@ export const SHOOT_PRESETS: Record<Exclude<ShootPreset, "custom">, ShootPresetCo
     compositionMode: "center",
     duplicateThreshold: 9,
     // Strictest on sharpness and composition; moderate overexposed tolerance for exteriors
-    thresholds: { blur: 0.50, off_center: 0.52, poor_quality: 0.52, overexposed: 0.65, underexposed: 0.55 },
+    thresholds: { blur: 0.58, off_center: 0.52, poor_quality: 0.55, overexposed: 0.70, underexposed: 0.58 },
   },
 };
 

@@ -13,6 +13,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Zap,
 } from "lucide-react";
 import {
   applyStrictnessOffset,
@@ -53,15 +54,11 @@ interface QueuedFile {
 /** Recursively extract files from DataTransferItemList (supports dragged folders!). */
 async function extractDroppedFiles(items: DataTransferItemList): Promise<File[]> {
   const out: File[] = [];
-
   const readEntry = async (entry: FileSystemEntry): Promise<void> => {
     if (entry.isFile) {
       await new Promise<void>((resolve) => {
         (entry as FileSystemFileEntry).file(
-          (f) => {
-            out.push(f);
-            resolve();
-          },
+          (f) => { out.push(f); resolve(); },
           () => resolve()
         );
       });
@@ -71,13 +68,8 @@ async function extractDroppedFiles(items: DataTransferItemList): Promise<File[]>
         const readBatch = () => {
           reader.readEntries(
             async (entries) => {
-              if (entries.length === 0) {
-                resolve();
-                return;
-              }
-              for (const child of entries) {
-                await readEntry(child);
-              }
+              if (entries.length === 0) { resolve(); return; }
+              for (const child of entries) await readEntry(child);
               readBatch();
             },
             () => resolve()
@@ -87,15 +79,12 @@ async function extractDroppedFiles(items: DataTransferItemList): Promise<File[]>
       });
     }
   };
-
   const entries: FileSystemEntry[] = [];
   for (let i = 0; i < items.length; i++) {
     const entry = items[i].webkitGetAsEntry?.();
     if (entry) entries.push(entry);
   }
-  for (const e of entries) {
-    await readEntry(e);
-  }
+  for (const e of entries) await readEntry(e);
   return out;
 }
 
@@ -111,12 +100,7 @@ async function collectDirectoryHandles(
         const fh = entry as FileSystemFileHandle;
         if (!isSupportedBrowserFile(fh.name)) continue;
         const file = await fh.getFile();
-        out.push({
-          handle: fh,
-          filename: fh.name,
-          size: file.size,
-          lastModified: file.lastModified,
-        });
+        out.push({ handle: fh, filename: fh.name, size: file.size, lastModified: file.lastModified });
       } else if (entry.kind === "directory") {
         await walk(entry as FileSystemDirectoryHandle);
       }
@@ -183,14 +167,9 @@ export function UploadView({
     setDragging(false);
     if (e.dataTransfer.items && e.dataTransfer.items.length > 0) {
       const files = await extractDroppedFiles(e.dataTransfer.items);
-      if (files.length > 0) {
-        addFiles(files);
-        return;
-      }
+      if (files.length > 0) { addFiles(files); return; }
     }
-    if (e.dataTransfer.files?.length) {
-      addFiles(e.dataTransfer.files);
-    }
+    if (e.dataTransfer.files?.length) addFiles(e.dataTransfer.files);
   };
 
   const handleZeroCopyFolderOpen = async () => {
@@ -204,9 +183,7 @@ export function UploadView({
       const dirHandle = await picker({ mode: "read" });
       const entries = await collectDirectoryHandles(dirHandle);
       if (entries.length === 0) {
-        setError(
-          `Tidak ditemukan foto (JPG/PNG/WebP/RAW) di dalam folder "${dirHandle.name}".`
-        );
+        setError(`Tidak ditemukan foto (JPG/PNG/WebP/RAW) di dalam folder "${dirHandle.name}".`);
         return;
       }
       const settings = buildInitialSettings();
@@ -227,35 +204,25 @@ export function UploadView({
     setBusy(true);
     setError(null);
     setUploadStats({ done: 0, total: queue.length });
-
     try {
       const firstPath = (queue[0].file as File & { webkitRelativePath?: string }).webkitRelativePath;
       const folderName = firstPath?.includes("/") ? firstPath.split("/")[0] : undefined;
       const settings = buildInitialSettings();
       const session = await createSession(engineMode, folderName, settings);
       onSessionReady(session);
-
       const CHUNK_SIZE = 25;
       let acceptedTotal = 0;
       const nextQueue = [...queue];
-
       for (let i = 0; i < queue.length; i += CHUNK_SIZE) {
         const slice = queue.slice(i, i + CHUNK_SIZE);
-        const result = await ingestFiles(
-          engineMode,
-          session.id,
-          slice.map((q) => q.file)
-        );
+        const result = await ingestFiles(engineMode, session.id, slice.map((q) => q.file));
         acceptedTotal += result.acceptedCount;
-
-        // Match rejected filenames carefully per chunk (avoids cross-folder basename collisions)
         const rejectedReasons = new Map<string, string[]>();
         for (const r of result.rejected) {
           const arr = rejectedReasons.get(r.filename) ?? [];
           arr.push(r.reason);
           rejectedReasons.set(r.filename, arr);
         }
-
         for (let j = 0; j < slice.length; j++) {
           const reasons = rejectedReasons.get(slice[j].file.name);
           if (reasons && reasons.length > 0) {
@@ -268,13 +235,11 @@ export function UploadView({
         setQueue([...nextQueue]);
         setUploadStats({ done: Math.min(queue.length, i + slice.length), total: queue.length });
       }
-
       if (acceptedTotal === 0) {
         setError("Tidak ada file gambar valid yang berhasil diproses. Periksa format file Anda.");
         setBusy(false);
         return;
       }
-
       await startAnalysis(engineMode, session.id);
       onAnalysisStarted({ ...session, totalPhotos: acceptedTotal, status: "running" });
     } catch (err) {
@@ -299,9 +264,7 @@ export function UploadView({
 
   const handleDeleteSession = async (e: React.MouseEvent, sessionId: string) => {
     e.stopPropagation();
-    if (!window.confirm("Hapus sesi ini dari penyimpanan lokal Picksel? File asli di komputer Anda tidak ikut terhapus.")) {
-      return;
-    }
+    if (!window.confirm("Hapus sesi ini dari penyimpanan lokal Picksel? File asli di komputer Anda tidak ikut terhapus.")) return;
     try {
       await deleteSession(engineMode, sessionId);
       onSessionsChanged();
@@ -311,330 +274,400 @@ export function UploadView({
   };
 
   const activePreset = SHOOT_PRESETS[shootPreset];
+  const anyBusy = busy || demoBusy || folderBusy;
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-10">
-      <div className="grid items-start gap-10 lg:grid-cols-[1.05fr_0.95fr]">
-        {/* Left Editorial Pitch & Pre-Cull Setup */}
-        <div className="space-y-6">
-          <div className="space-y-3">
-            <span className="inline-block font-mono text-[11px] uppercase tracking-[0.14em] text-vermilion-600">
-              AI Photo Culling · 100% Lokal di Perangkat
-            </span>
-            <h1 className="font-serif text-4xl leading-[1.12] tracking-[-0.02em] text-paper-ink sm:text-5xl">
-              Kurasi ribuan foto klien secepat studio, tanpa mengunggah ke cloud.
-            </h1>
-            <p className="max-w-xl text-sm leading-relaxed text-paper-muted">
-              Deteksi otomatis ketajaman 1:1 di mata, mata tertutup (kedip), pengelompokan burst/duplikat,
-              dan ekspor sidecar <code className="font-mono text-paper-ink">.xmp</code> langsung untuk Adobe Lightroom & Capture One.
-            </p>
-          </div>
+    <div className="relative overflow-hidden">
+      {/* ── Background grain + halftone texture ──────────────────────────── */}
+      <div className="pointer-events-none absolute inset-0 z-0 paper-grain" />
+      <div
+        className="pointer-events-none absolute inset-0 z-0 halftone opacity-[0.07]"
+        style={{ color: "var(--brass)" }}
+      />
 
-          {/* Pre-Cull Setup Box */}
-          <div className="space-y-4 rounded-[4px] border border-paper-border bg-paper-card p-5">
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-paper-muted">
-                1. Pilih Jenis Pemotretan (Preset AI)
-              </span>
-              <span className="font-mono text-[10px] text-vermilion-600">
-                {activePreset.label}
+      <div className="relative z-10 mx-auto max-w-6xl px-6 py-10">
+        <div className="grid items-start gap-10 lg:grid-cols-[1.1fr_0.9fr]">
+
+          {/* ═══ LEFT — Hero + Pre-Cull Setup ════════════════════════════════ */}
+          <div className="space-y-7">
+
+            {/* Badge + Engine indicator */}
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="section-label">AI Photo Culling · 100% Lokal di Perangkat</span>
+              <span
+                className="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--teal)] bg-[var(--teal)]/10 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--teal)] pulse-light"
+                style={{ animationDuration: "2.4s" }}
+              >
+                <Zap className="h-2.5 w-2.5" />
+                Browser ML
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {(Object.keys(SHOOT_PRESETS) as Array<Exclude<ShootPreset, "custom">>).map((key) => {
-                const p = SHOOT_PRESETS[key];
-                const active = shootPreset === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setShootPreset(key)}
-                    className={`rounded-[3px] border px-2.5 py-2 text-left text-xs transition ${
-                      active
-                        ? "border-paper-ink bg-paper-ink text-white"
-                        : "border-paper-border bg-paper-canvas text-paper-ink hover:border-paper-ink/50"
-                    }`}
-                  >
-                    <div className="font-medium">{p.label}</div>
-                  </button>
-                );
-              })}
+            {/* Headline — Bungee display font */}
+            <div className="space-y-3">
+              <h1
+                className="font-display text-[2.6rem] leading-[1.08] tracking-[0.01em] text-[var(--charcoal)] sm:text-[3.2rem]"
+                style={{ textShadow: "2px 3px 0 rgba(180,154,98,0.22)" }}
+              >
+                Kurasi Ribuan Foto Klien — Tanpa Upload Cloud.
+              </h1>
+              <p className="max-w-xl font-sans text-[0.88rem] leading-relaxed text-[var(--ink-muted)]">
+                Deteksi otomatis ketajaman 1:1 di mata, mata tertutup (kedip), pengelompokan burst/duplikat,
+                dan ekspor sidecar{" "}
+                <code className="rounded-[2px] bg-[var(--ivory-deep)] px-1 py-0.5 font-mono text-[var(--charcoal)]">
+                  .xmp
+                </code>{" "}
+                langsung untuk Adobe Lightroom & Capture One.
+              </p>
             </div>
-            <p className="text-[11px] text-paper-muted">{activePreset.shortDesc}</p>
 
-            {/* Culling Mode & Strictness */}
-            <div className="grid gap-3 border-t border-paper-border pt-3.5 sm:grid-cols-2">
-              <div>
-                <span className="block font-mono text-[10px] uppercase tracking-wider text-paper-muted">
-                  2. Mode Culling
-                </span>
-                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setCullingMode("automated")}
-                    className={`rounded-[3px] border px-2 py-1.5 text-left text-[11px] transition ${
-                      cullingMode === "automated"
-                        ? "border-vermilion-600 bg-vermilion-600/10 font-medium text-paper-ink"
-                        : "border-paper-border bg-paper-canvas text-paper-muted"
-                    }`}
-                  >
-                    AI Otomatis
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCullingMode("assisted")}
-                    className={`rounded-[3px] border px-2 py-1.5 text-left text-[11px] transition ${
-                      cullingMode === "assisted"
-                        ? "border-vermilion-600 bg-vermilion-600/10 font-medium text-paper-ink"
-                        : "border-paper-border bg-paper-canvas text-paper-muted"
-                    }`}
-                  >
-                    AI Berbantu
-                  </button>
-                </div>
+            {/* ── Pre-Cull Setup Panel ─────────────────────────────────────── */}
+            <div
+              className="relative overflow-hidden rounded-[4px] border border-[var(--border-warm)] bg-[var(--panel-bg)]"
+              style={{
+                boxShadow: "inset 0 1px 0 var(--bevel-light), 2px 4px 0 rgba(73,56,44,0.14)",
+              }}
+            >
+              {/* Panel top-bar */}
+              <div
+                className="flex items-center justify-between border-b border-[var(--border-warm)] px-4 py-2.5"
+                style={{ background: "linear-gradient(180deg, var(--ivory-deep) 0%, var(--panel-bg) 100%)" }}
+              >
+                <span className="stencil text-[var(--charcoal)]">Konfigurasi Pre-Cull</span>
+                <span className="font-mono text-[10px] text-[var(--rust)]">{activePreset.label}</span>
               </div>
 
-              <div>
-                <span className="block font-mono text-[10px] uppercase tracking-wider text-paper-muted">
-                  3. Keketatan Seleksi
-                </span>
-                <div className="mt-1.5 grid grid-cols-3 gap-1">
-                  {(
-                    [
-                      ["lenient", "Longgar"],
-                      ["balanced", "Seimbang"],
-                      ["strict", "Ketat"],
-                    ] as Array<[StrictnessLevel, string]>
-                  ).map(([lvl, label]) => (
-                    <button
-                      key={lvl}
-                      type="button"
-                      onClick={() => setStrictness(lvl)}
-                      className={`rounded-[3px] border py-1.5 font-mono text-[10px] transition ${
-                        strictness === lvl
-                          ? "border-paper-ink bg-paper-ink text-white"
-                          : "border-paper-border bg-paper-canvas text-paper-muted"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
+              <div className="space-y-5 p-5">
+                {/* 1. Shoot Preset */}
+                <div className="space-y-2.5">
+                  <span className="stencil text-[var(--ink-muted)]">1. Jenis Pemotretan (Preset AI)</span>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {(Object.keys(SHOOT_PRESETS) as Array<Exclude<ShootPreset, "custom">>).map((key) => {
+                      const p = SHOOT_PRESETS[key];
+                      const active = shootPreset === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setShootPreset(key)}
+                          className={`rounded-[3px] border px-2.5 py-2.5 text-left text-xs transition-all duration-100 ${
+                            active
+                              ? "border-[var(--rust)] bg-[var(--rust)] font-mono font-bold uppercase tracking-wide text-white"
+                              : "border-[var(--border-warm)] bg-[var(--ivory-deep)] font-sans text-[var(--charcoal)] hover:border-[var(--walnut)] hover:bg-[var(--panel-bg-alt)]"
+                          }`}
+                          style={
+                            active
+                              ? {
+                                  boxShadow:
+                                    "inset 0 1px 0 rgba(255,230,210,0.3), inset 0 -2px 0 rgba(60,20,5,0.3), 0 2px 0 var(--rust-deep)",
+                                }
+                              : {
+                                  boxShadow: "inset 0 1px 0 var(--bevel-light), 0 1px 0 rgba(73,56,44,0.14)",
+                                }
+                          }
+                        >
+                          <div className="font-medium">{p.label}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="font-mono text-[10px] italic text-[var(--ink-muted)]">{activePreset.shortDesc}</p>
+                </div>
+
+                {/* 2 & 3. Culling Mode & Strictness */}
+                <div className="grid gap-4 border-t border-[var(--border-warm)] pt-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <span className="stencil text-[var(--ink-muted)]">2. Mode Culling</span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {([
+                        ["automated", "AI Otomatis"],
+                        ["assisted", "AI Berbantu"],
+                      ] as Array<[CullingMode, string]>).map(([m, lbl]) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setCullingMode(m)}
+                          className={`rounded-[3px] border py-2 font-mono text-[11px] font-bold uppercase tracking-wide transition-all ${
+                            cullingMode === m
+                              ? "border-[var(--rust)] bg-[var(--rust)]/10 text-[var(--rust)]"
+                              : "border-[var(--border-warm)] bg-[var(--ivory-deep)] text-[var(--ink-muted)] hover:border-[var(--walnut)]"
+                          }`}
+                          style={{ boxShadow: "inset 0 1px 0 var(--bevel-light)" }}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <span className="stencil text-[var(--ink-muted)]">3. Keketatan Seleksi</span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {([
+                        ["lenient", "Longgar"],
+                        ["balanced", "Seimbang"],
+                        ["strict", "Ketat"],
+                      ] as Array<[StrictnessLevel, string]>).map(([lvl, lbl]) => (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onClick={() => setStrictness(lvl)}
+                          className={`rounded-[3px] border py-2 font-mono text-[10px] font-bold uppercase tracking-wide transition-all ${
+                            strictness === lvl
+                              ? "border-[var(--walnut)] bg-[var(--walnut)] text-[var(--ivory)]"
+                              : "border-[var(--border-warm)] bg-[var(--ivory-deep)] text-[var(--ink-muted)] hover:border-[var(--walnut)]"
+                          }`}
+                          style={{ boxShadow: "inset 0 1px 0 var(--bevel-light)" }}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
+            </div>
+
+            {/* ── CTA Buttons ───────────────────────────────────────────────── */}
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={anyBusy}
+                onClick={() => void handleDemoShoot()}
+                className="btn-primary disabled:opacity-50"
+              >
+                {demoBusy
+                  ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  : <Sparkles className="h-3.5 w-3.5" />}
+                {demoBusy ? "Menyiapkan Demo..." : "Buka Demo Shoot (12 Foto Studio)"}
+              </button>
+
+              <Link href="/ethics" className="btn-ghost">
+                Dataset, Training & Etika AI
+              </Link>
             </div>
           </div>
 
-          {/* Primary Actions */}
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              disabled={demoBusy || busy || folderBusy}
-              onClick={() => void handleDemoShoot()}
-              className="inline-flex items-center gap-2 rounded-[3px] bg-paper-ink px-4 py-2.5 text-xs font-medium text-white transition hover:bg-vermilion-600 disabled:opacity-50"
-            >
-              {demoBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-              {demoBusy ? "Menyiapkan Demo..." : "Buka Demo Shoot (12 Foto Studio)"}
-            </button>
+          {/* ═══ RIGHT — Ingest Dropzone ══════════════════════════════════════ */}
+          <div className="space-y-4">
 
-            <Link
-              href="/ethics"
-              className="inline-flex items-center gap-1.5 rounded-[3px] border border-paper-border bg-paper-card px-4 py-2.5 text-xs font-medium text-paper-ink transition hover:border-paper-ink"
-            >
-              Dataset, Training & Etika AI
-            </Link>
-          </div>
-        </div>
-
-        {/* Right Ingest Dropzone */}
-        <div className="space-y-4">
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(e) => void handleDrop(e)}
-            className={`rounded-[4px] border-2 border-dashed p-7 text-center transition ${
-              dragging
-                ? "border-vermilion-600 bg-vermilion-600/5"
-                : "border-paper-border bg-paper-card hover:border-paper-ink/40"
-            }`}
-          >
-            <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-[3px] border border-paper-border bg-paper-canvas text-paper-ink">
-              <Upload className="h-5 w-5" />
-            </div>
-            <h2 className="font-serif text-xl text-paper-ink">
-              Tarik folder kartu SD atau file RAW/JPG ke sini
-            </h2>
-            <p className="mx-auto mt-1.5 max-w-sm text-xs leading-relaxed text-paper-muted">
-              Mendukung <strong>RAW</strong> (CR3, CR2, NEF, ARW, DNG, RAF, ORF, RW2), JPG, PNG, WebP
-              {engineMode === "fastapi" ? ", & HEIC" : ""}. Tanpa upload ke server.
-            </p>
-
-            {/* Hidden Inputs with value reset so re-selecting same files works (Fixes Audit Bug #11) */}
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept=".jpg,.jpeg,.png,.webp,.heic,.cr2,.cr3,.nef,.arw,.dng,.raf,.orf,.rw2"
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files) addFiles(e.target.files);
-                e.target.value = "";
+            {/* Dropzone */}
+            <div
+              onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => void handleDrop(e)}
+              className={`film-frame relative overflow-hidden rounded-[4px] p-7 text-center transition-all duration-200 ${
+                dragging
+                  ? "border-[var(--rust)] bg-[var(--rust)]/5"
+                  : "border-[var(--border-warm)] bg-[var(--panel-bg)] hover:border-[var(--walnut)]/60"
+              }`}
+              style={{
+                boxShadow: dragging
+                  ? "inset 0 0 0 2px var(--rust), 0 0 24px -8px rgba(185,99,60,0.4)"
+                  : "inset 0 1px 0 var(--bevel-light), 0 2px 0 rgba(73,56,44,0.10)",
               }}
-            />
-            <input
-              ref={folderInputRef}
-              type="file"
-              multiple
-              webkitdirectory=""
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files) addFiles(e.target.files);
-                e.target.value = "";
-              }}
-            />
+            >
+              {/* Animated scan-line overlay when dragging */}
+              {dragging && (
+                <div
+                  className="pointer-events-none absolute inset-x-0 h-[2px] bg-[var(--rust)] scan-line"
+                  style={{ opacity: 0.6 }}
+                />
+              )}
 
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-              {supportsZeroCopyDir && (
+              {/* Upload icon with float animation */}
+              <div
+                className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-[4px] border border-[var(--border-warm)] bg-[var(--ivory-deep)] float"
+                style={{
+                  boxShadow:
+                    "inset 0 1px 0 var(--bevel-light), 0 3px 0 rgba(73,56,44,0.18)",
+                  animationDuration: "3.5s",
+                }}
+              >
+                <Upload className="h-6 w-6 text-[var(--charcoal)]" />
+              </div>
+
+              <h2
+                className="font-display text-xl text-[var(--charcoal)]"
+                style={{ textShadow: "1px 2px 0 rgba(180,154,98,0.18)" }}
+              >
+                Tarik Folder Kartu SD atau File RAW/JPG ke Sini
+              </h2>
+              <p className="mx-auto mt-2 max-w-sm font-mono text-[11px] leading-relaxed text-[var(--ink-muted)]">
+                Mendukung{" "}
+                <strong className="font-bold text-[var(--charcoal)]">RAW</strong>
+                {" "}(CR3, CR2, NEF, ARW, DNG, RAF, ORF, RW2), JPG, PNG, WebP
+                {engineMode === "fastapi" ? ", & HEIC" : ""}. Tanpa upload ke server.
+              </p>
+
+              {/* Hidden inputs */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept=".jpg,.jpeg,.png,.webp,.heic,.cr2,.cr3,.nef,.arw,.dng,.raf,.orf,.rw2"
+                className="hidden"
+                onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }}
+              />
+              <input
+                ref={folderInputRef}
+                type="file"
+                multiple
+                webkitdirectory=""
+                className="hidden"
+                onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }}
+              />
+
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+                {supportsZeroCopyDir && (
+                  <button
+                    type="button"
+                    disabled={folderBusy || busy}
+                    onClick={() => void handleZeroCopyFolderOpen()}
+                    className="btn-primary disabled:opacity-50"
+                  >
+                    {folderBusy
+                      ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      : <HardDrive className="h-3.5 w-3.5" />}
+                    Buka Folder Langsung (Zero-Copy)
+                  </button>
+                )}
                 <button
                   type="button"
-                  disabled={folderBusy || busy}
-                  onClick={() => void handleZeroCopyFolderOpen()}
-                  className="inline-flex items-center gap-1.5 rounded-[3px] bg-vermilion-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-vermilion-500 disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => folderInputRef.current?.click()}
+                  className="btn-dark disabled:opacity-50"
                 >
-                  {folderBusy ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <HardDrive className="h-3.5 w-3.5" />
-                  )}
-                  Buka Folder Langsung (Zero-Copy)
+                  <FolderOpen className="h-3.5 w-3.5" /> Pilih Folder
                 </button>
-              )}
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => folderInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-[3px] border border-paper-ink bg-paper-ink px-3.5 py-2 text-xs font-medium text-white hover:bg-paper-ink/85"
-              >
-                <FolderOpen className="h-3.5 w-3.5" /> Pilih Folder
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-[3px] border border-paper-border bg-paper-canvas px-3.5 py-2 text-xs font-medium text-paper-ink hover:border-paper-ink"
-              >
-                <ImagePlus className="h-3.5 w-3.5" /> Pilih File
-              </button>
-            </div>
-          </div>
-
-          {error && (
-            <div className="flex items-start gap-2 rounded-[3px] border border-vermilion-600/50 bg-vermilion-600/10 p-3 text-xs text-vermilion-600">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* Staged Queue */}
-          {queue.length > 0 && (
-            <div className="rounded-[4px] border border-paper-border bg-paper-card p-4">
-              <div className="flex items-center justify-between gap-2 border-b border-paper-border pb-3">
-                <span className="font-mono text-xs font-medium text-paper-ink">
-                  {queue.length} file siap dianalisis
-                  {uploadStats ? ` (${uploadStats.done}/${uploadStats.total})` : ""}
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setQueue([])}
-                    className="font-mono text-[11px] text-paper-muted hover:text-vermilion-600"
-                  >
-                    Bersihkan
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleStartUploadAndAnalyze()}
-                    className="inline-flex items-center gap-1.5 rounded-[3px] bg-vermilion-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-vermilion-500 disabled:opacity-50"
-                  >
-                    {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-                    {busy ? "Memproses..." : "Mulai Culling AI"}
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-2.5 max-h-44 space-y-1 overflow-y-auto pr-1">
-                {queue.slice(0, 60).map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between gap-2 rounded-[2px] bg-paper-canvas px-2.5 py-1.5 font-mono text-[11px]"
-                  >
-                    <span className="truncate text-paper-ink">{item.file.name}</span>
-                    {item.status === "uploaded" ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-sage-600" />
-                    ) : item.status === "rejected" ? (
-                      <span className="truncate text-[10px] text-vermilion-600">{item.reason}</span>
-                    ) : (
-                      <span className="shrink-0 text-[10px] text-paper-muted">
-                        {(item.file.size / 1_048_576).toFixed(1)} MB
-                      </span>
-                    )}
-                  </div>
-                ))}
-                {queue.length > 60 && (
-                  <p className="pt-1 text-center font-mono text-[10px] text-paper-muted">
-                    + {queue.length - 60} file lainnya dalam antrean
-                  </p>
-                )}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="btn-ghost disabled:opacity-50"
+                >
+                  <ImagePlus className="h-3.5 w-3.5" /> Pilih File
+                </button>
               </div>
             </div>
-          )}
-        </div>
-      </div>
 
-      {/* Recent Sessions Strip with Delete Control */}
-      {sessions.length > 0 && (
-        <section className="mt-12 border-t border-paper-border pt-7">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-paper-muted">
-              Sesi Tersimpan Lokal ({sessions.length})
-            </h3>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {sessions.slice(0, 9).map((s) => (
+            {/* Error banner */}
+            {error && (
               <div
-                key={s.id}
-                onClick={() => onResumeSession(s)}
-                className="group cursor-pointer rounded-[4px] border border-paper-border bg-paper-card p-4 transition hover:border-paper-ink"
+                className="flex items-start gap-2 rounded-[3px] border border-[var(--rust)]/50 bg-[var(--rust)]/8 p-3 font-mono text-xs text-[var(--rust)]"
+                style={{ boxShadow: "inset 0 1px 0 rgba(255,220,200,0.2)" }}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-paper-ink">
-                      {s.name || `Sesi ${s.id.slice(0, 6)}`}
-                    </p>
-                    <p className="mt-0.5 font-mono text-[10px] text-paper-muted">
-                      {s.totalPhotos} foto · {s.status}
-                      {s.usesFolderHandles ? " · Zero-Copy" : ""}
-                    </p>
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {/* Staged Queue */}
+            {queue.length > 0 && (
+              <div
+                className="rounded-[4px] border border-[var(--border-warm)] bg-[var(--panel-bg)]"
+                style={{ boxShadow: "inset 0 1px 0 var(--bevel-light)" }}
+              >
+                <div
+                  className="flex items-center justify-between gap-2 border-b border-[var(--border-warm)] px-4 py-3"
+                  style={{ background: "linear-gradient(180deg, var(--ivory-deep) 0%, var(--panel-bg) 100%)" }}
+                >
+                  <span className="font-mono text-xs font-bold uppercase tracking-wide text-[var(--charcoal)]">
+                    {queue.length} file siap
+                    {uploadStats ? ` · ${uploadStats.done}/${uploadStats.total}` : ""}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setQueue([])}
+                      className="font-mono text-[11px] text-[var(--ink-muted)] hover:text-[var(--rust)]"
+                    >
+                      Bersihkan
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleStartUploadAndAnalyze()}
+                      className="btn-primary py-1.5 disabled:opacity-50"
+                      style={{ fontSize: "0.72rem" }}
+                    >
+                      {busy
+                        ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        : <Play className="h-3.5 w-3.5" />}
+                      {busy ? "Memproses..." : "Mulai Culling AI"}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    title="Hapus sesi lokal"
-                    onClick={(e) => void handleDeleteSession(e, s.id)}
-                    className="rounded-[2px] p-1 text-paper-muted opacity-0 transition hover:bg-vermilion-600/10 hover:text-vermilion-600 group-hover:opacity-100"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                </div>
+
+                <div className="max-h-44 space-y-1 overflow-y-auto p-3 pr-2">
+                  {queue.slice(0, 60).map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 rounded-[2px] bg-[var(--ivory-deep)] px-2.5 py-1.5 font-mono text-[11px]"
+                    >
+                      <span className="truncate text-[var(--charcoal)]">{item.file.name}</span>
+                      {item.status === "uploaded" ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--olive)]" />
+                      ) : item.status === "rejected" ? (
+                        <span className="truncate text-[10px] text-[var(--rust)]">{item.reason}</span>
+                      ) : (
+                        <span className="shrink-0 text-[10px] text-[var(--ink-muted)]">
+                          {(item.file.size / 1_048_576).toFixed(1)} MB
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                  {queue.length > 60 && (
+                    <p className="pt-1 text-center font-mono text-[10px] text-[var(--ink-muted)]">
+                      + {queue.length - 60} file lainnya dalam antrean
+                    </p>
+                  )}
                 </div>
               </div>
-            ))}
+            )}
           </div>
-        </section>
-      )}
+        </div>
+
+        {/* ── Recent Sessions Strip ─────────────────────────────────────────── */}
+        {sessions.length > 0 && (
+          <section className="mt-14 border-t border-[var(--border-warm)] pt-8">
+            <div className="mb-4 flex items-center justify-between">
+              <span className="section-label">Sesi Tersimpan Lokal ({sessions.length})</span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {sessions.slice(0, 9).map((s) => (
+                <div
+                  key={s.id}
+                  onClick={() => onResumeSession(s)}
+                  className="group cursor-pointer rounded-[4px] border border-[var(--border-warm)] bg-[var(--panel-bg)] p-4 transition-all hover:border-[var(--walnut)] hover:-translate-y-0.5"
+                  style={{ boxShadow: "inset 0 1px 0 var(--bevel-light), 0 2px 0 rgba(73,56,44,0.10)" }}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-sm text-[var(--charcoal)]">
+                        {s.name || `Sesi ${s.id.slice(0, 6)}`}
+                      </p>
+                      <p className="mt-0.5 font-mono text-[10px] text-[var(--ink-muted)]">
+                        {s.totalPhotos} foto · {s.status}
+                        {s.usesFolderHandles ? " · Zero-Copy" : ""}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      title="Hapus sesi lokal"
+                      onClick={(e) => void handleDeleteSession(e, s.id)}
+                      className="rounded-[2px] p-1 text-[var(--ink-muted)] opacity-0 transition hover:bg-[var(--rust)]/10 hover:text-[var(--rust)] group-hover:opacity-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
 }

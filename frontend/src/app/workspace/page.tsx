@@ -249,23 +249,21 @@ export default function WorkspacePage() {
             </nav>
           )}
 
-          {/* Right: Engine Status, Settings, Export */}
+          {/* Right: Engine Status (darkroom only), Settings, Export */}
           <div className="flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              title={`Active model: ${activeModelVersion}`}
-              className={`inline-flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1.5 font-mono text-[11px] transition ${
-                isDarkroom
-                  ? "border-darkroom-border bg-darkroom-elevated text-darkroom-ink hover:border-darkroom-muted"
-                  : "border-paper-border bg-paper-canvas text-paper-ink hover:border-paper-ink"
-              }`}
-            >
-              <Sliders className="h-3.5 w-3.5 text-vermilion-500" />
-              <span className="hidden md:inline">
-                {engineMode === "browser" ? "Browser ML" : "FastAPI ML"}
-              </span>
-            </button>
+            {isDarkroom && (
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                title={`Active model: ${activeModelVersion}`}
+                className="inline-flex items-center gap-1.5 rounded-[3px] border border-darkroom-border bg-darkroom-elevated px-2.5 py-1.5 font-mono text-[11px] text-darkroom-ink transition hover:border-darkroom-muted"
+              >
+                <Sliders className="h-3.5 w-3.5 text-vermilion-500" />
+                <span className="hidden md:inline">
+                  {engineMode === "browser" ? "Browser ML" : "FastAPI ML"}
+                </span>
+              </button>
+            )}
 
             {isDarkroom && activeSession && (
               <button

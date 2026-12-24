@@ -502,9 +502,14 @@ export async function analyzeImageInBrowser(
           nativeCrop.h - 2
         );
         if (nativeSharp.lapVar > 0) {
+          // Use Math.max: native 1:1 crop gives ground-truth sharpness.
+          // If the native crop is sharper than the downscaled canvas, trust native.
+          // If the downscaled canvas is sharper (unusual), keep that value.
+          // The old Math.min caused sharp photos to be downgraded when native-crop
+          // lapVar happened to be low (small subject region, edge artifact, etc.).
           subjSharp = {
-            lapVar: Math.min(subjSharp.lapVar, nativeSharp.lapVar * 1.15),
-            tenengrad: Math.min(subjSharp.tenengrad, nativeSharp.tenengrad * 1.15),
+            lapVar: Math.max(subjSharp.lapVar, nativeSharp.lapVar * 1.15),
+            tenengrad: Math.max(subjSharp.tenengrad, nativeSharp.tenengrad * 1.15),
           };
         }
       }
