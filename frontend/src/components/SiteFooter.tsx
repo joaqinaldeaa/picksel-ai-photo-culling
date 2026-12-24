@@ -34,7 +34,7 @@ export default function SiteFooter() {
           {/* Brand */}
           <div className="col-span-2 md:col-span-1">
             <div className="flex items-center gap-2 mb-4">
-              <PickselLogo size={28} className="text-white" />
+              <PickselLogo theme="dark" size={28} showWordmark={false} />
               <span className="text-sm font-semibold text-white">Picksel</span>
             </div>
             <p className="text-xs leading-relaxed opacity-70 max-w-[200px]">

@@ -5,6 +5,7 @@ interface PickselLogoProps {
   size?: number;
   showWordmark?: boolean;
   subtitle?: string;
+  className?: string;
 }
 
 /**
@@ -17,13 +18,14 @@ export function PickselLogo({
   size = 28,
   showWordmark = true,
   subtitle,
+  className,
 }: PickselLogoProps) {
   const ink = theme === "light" ? "#161513" : "#F4F1EA";
   const accent = theme === "light" ? "#D94B26" : "#E05A34";
   const subColor = theme === "light" ? "text-[#6E6960]" : "text-[#8E8880]";
 
   return (
-    <span className="inline-flex items-center gap-2.5 select-none">
+    <span className={`inline-flex items-center gap-2.5 select-none ${className ?? ""}`}>
       <svg
         width={size}
         height={size}

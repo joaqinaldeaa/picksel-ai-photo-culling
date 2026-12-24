@@ -57,7 +57,7 @@ export default function SiteNav() {
         <div className="max-w-7xl mx-auto px-5 h-14 flex items-center justify-between gap-4">
           {/* Logo */}
           <Link href="/" className="flex items-center gap-2 shrink-0">
-            <PickselLogo size={28} />
+            <PickselLogo theme="light" size={28} showWordmark={false} />
             <span
               className="text-sm font-semibold tracking-tight text-[var(--charcoal)]"
               style={{ fontFamily: "var(--font-sans)" }}

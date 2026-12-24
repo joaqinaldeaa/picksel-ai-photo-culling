@@ -3,7 +3,6 @@
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import PickselLogo from "@/components/PickselLogo";
 
 // Demo shoot data — labeled as demonstration content, not live AI output
 const DEMO_FRAMES = [
