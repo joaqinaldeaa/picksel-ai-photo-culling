@@ -81,7 +81,7 @@ const FEATURES = [
 export default function FeaturesPage() {
   return (
     <div className="bg-[var(--ivory)]">
-      <section className="max-w-7xl mx-auto px-5 py-20">
+      <section className="max-w-7xl mx-auto px-5 py-20 reveal">
         <p className="section-label mb-6">Features</p>
         <h1 className="font-display text-5xl md:text-6xl text-[var(--charcoal)] max-w-2xl leading-tight">
           Every technical assessment your eye would catch.
@@ -95,10 +95,10 @@ export default function FeaturesPage() {
       {/* Defect labels */}
       <section className="bg-white border-t border-b border-[var(--border-warm)] py-16">
         <div className="max-w-7xl mx-auto px-5">
-          <h2 className="font-display text-3xl text-[var(--charcoal)] mb-10">Five defect labels</h2>
+          <h2 className="font-display text-3xl text-[var(--charcoal)] mb-10 reveal">Five defect labels</h2>
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
             {DEFECT_LABELS.map((d) => (
-              <div key={d.name} className="bg-[var(--ivory)] rounded-sm p-6">
+              <div key={d.name} className="bg-[var(--ivory)] rounded-sm p-6 reveal stagger-child">
                 <div className="flex items-center gap-3 mb-3">
                   <span className="text-sm font-semibold text-[var(--charcoal)]">{d.name}</span>
                   <span className="ml-auto text-xs font-mono text-[var(--ink-muted)]">
@@ -115,7 +115,7 @@ export default function FeaturesPage() {
                 </div>
               </div>
             ))}
-            <div className="bg-[var(--ivory)] rounded-sm p-6 flex flex-col justify-center items-start">
+            <div className="bg-[var(--ivory)] rounded-sm p-6 flex flex-col justify-center items-start reveal stagger-child">
               <span className="text-xs font-mono text-[var(--accent)] mb-3 block">Training data</span>
               <p className="text-sm text-[var(--ink-muted)] leading-relaxed">
                 All labels derived from KonIQ-10k (10,073 real photographs). Train/val/test split 63/17/20% 
@@ -132,10 +132,10 @@ export default function FeaturesPage() {
       {/* Feature sections */}
       {FEATURES.map((group) => (
         <section key={group.section} className="max-w-7xl mx-auto px-5 py-16 border-b border-[var(--border-warm)]">
-          <h2 className="font-display text-2xl text-[var(--charcoal)] mb-8">{group.section}</h2>
+          <h2 className="font-display text-2xl text-[var(--charcoal)] mb-8 reveal">{group.section}</h2>
           <div className="grid md:grid-cols-2 gap-6">
             {group.items.map((item) => (
-              <div key={item.name} className="flex gap-4">
+              <div key={item.name} className="flex gap-4 reveal stagger-child">
                 <span className="shrink-0 mt-1 text-[var(--accent)] font-mono text-xs">→</span>
                 <div>
                   <span className="block text-sm font-semibold text-[var(--charcoal)] mb-1">{item.name}</span>
@@ -147,7 +147,7 @@ export default function FeaturesPage() {
         </section>
       ))}
 
-      <section className="max-w-7xl mx-auto px-5 py-16 text-center">
+      <section className="max-w-7xl mx-auto px-5 py-16 text-center reveal">
         <Link href="/app" className="btn-primary">Start using Picksel</Link>
       </section>
     </div>

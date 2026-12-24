@@ -51,7 +51,7 @@ const STEPS = [
 export default function HowItWorksPage() {
   return (
     <div className="bg-[var(--ivory)]">
-      <section className="max-w-7xl mx-auto px-5 py-20">
+      <section className="max-w-7xl mx-auto px-5 py-20 reveal">
         <p className="section-label mb-6">How it works</p>
         <h1 className="font-display text-5xl md:text-6xl text-[var(--charcoal)] max-w-2xl leading-tight">
           Import, analyze, review, export.
@@ -68,7 +68,7 @@ export default function HowItWorksPage() {
           className={`border-t border-[var(--border-warm)] py-16 ${idx % 2 === 1 ? "bg-white" : ""}`}
         >
           <div className="max-w-7xl mx-auto px-5 grid md:grid-cols-[200px_1fr] gap-10 items-start">
-            <div>
+            <div className="reveal reveal-left">
               <span className="font-display text-8xl text-[var(--border-warm)] leading-none block">
                 {step.n}
               </span>
@@ -78,7 +78,7 @@ export default function HowItWorksPage() {
             </div>
             <ul className="space-y-3 mt-2">
               {step.detail.map((point, i) => (
-                <li key={i} className="flex gap-3 text-sm text-[var(--ink-muted)] leading-relaxed">
+                <li key={i} className="flex gap-3 text-sm text-[var(--ink-muted)] leading-relaxed reveal stagger-child">
                   <span className="shrink-0 mt-0.5 text-[var(--accent)] font-mono">→</span>
                   {point}
                 </li>
@@ -89,7 +89,7 @@ export default function HowItWorksPage() {
       ))}
 
       <section className="bg-[var(--charcoal)] py-16">
-        <div className="max-w-7xl mx-auto px-5 flex flex-col md:flex-row gap-8 items-center justify-between">
+        <div className="max-w-7xl mx-auto px-5 flex flex-col md:flex-row gap-8 items-center justify-between reveal">
           <div>
             <h2 className="font-display text-3xl text-white">Ready to start?</h2>
             <p className="text-white/60 mt-2 text-sm">

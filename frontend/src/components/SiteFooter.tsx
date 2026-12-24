@@ -59,7 +59,7 @@ export default function SiteFooter() {
                       href={it.href}
                       target={it.href.startsWith("http") ? "_blank" : undefined}
                       rel={it.href.startsWith("http") ? "noopener noreferrer" : undefined}
-                      className="text-sm opacity-70 hover:opacity-100 transition-opacity"
+                      className="text-sm opacity-70 hover:opacity-100 transition-opacity link-underline"
                     >
                       {it.label}
                     </Link>

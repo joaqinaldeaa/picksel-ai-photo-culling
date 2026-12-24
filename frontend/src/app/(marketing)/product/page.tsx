@@ -9,7 +9,7 @@ export default function ProductPage() {
     <div className="bg-[var(--ivory)]">
 
       {/* Hero */}
-      <section className="max-w-7xl mx-auto px-5 py-20 md:py-28">
+      <section className="max-w-7xl mx-auto px-5 py-20 md:py-28 reveal">
         <p className="section-label mb-6">Product overview</p>
         <h1 className="font-display text-5xl md:text-6xl text-[var(--charcoal)] max-w-2xl leading-tight">
           An AI assistant that reads every photo you shot.
@@ -23,7 +23,7 @@ export default function ProductPage() {
       {/* Problem / solution */}
       <section className="border-t border-[var(--border-warm)] bg-white py-20">
         <div className="max-w-7xl mx-auto px-5 grid md:grid-cols-2 gap-16 items-start">
-          <div>
+          <div className="reveal reveal-left">
             <h2 className="font-display text-3xl text-[var(--charcoal)] mb-5">The problem Picksel solves</h2>
             <p className="text-[var(--ink-muted)] leading-relaxed mb-4">
               After a full-day shoot, photographers face hundreds or thousands of frames that all
@@ -36,7 +36,7 @@ export default function ProductPage() {
               technical triage.
             </p>
           </div>
-          <div>
+          <div className="reveal reveal-right">
             <h2 className="font-display text-3xl text-[var(--charcoal)] mb-5">What Picksel actually does</h2>
             <ul className="space-y-3 text-sm text-[var(--ink-muted)]">
               {[
@@ -65,7 +65,7 @@ export default function ProductPage() {
             { stat: "89.60%", label: "Macro-F1", desc: "Averaged across all five defect categories, weighted equally regardless of class size." },
             { stat: "85.65%", label: "Exact-match ratio", desc: "Percentage of photos where every label prediction matched ground truth exactly." },
           ].map((s) => (
-            <div key={s.stat} className="border border-[var(--border-warm)] rounded-sm p-7">
+            <div key={s.stat} className="border border-[var(--border-warm)] rounded-sm p-7 reveal stagger-child">
               <span className="font-display text-5xl text-[var(--charcoal)] block">{s.stat}</span>
               <span className="block text-xs font-mono text-[var(--ink-muted)] mt-1 mb-3">{s.label}</span>
               <p className="text-sm text-[var(--ink-muted)] leading-relaxed">{s.desc}</p>
@@ -80,9 +80,9 @@ export default function ProductPage() {
       {/* Architecture */}
       <section className="bg-white border-t border-[var(--border-warm)] py-20">
         <div className="max-w-7xl mx-auto px-5">
-          <h2 className="font-display text-3xl text-[var(--charcoal)] mb-10">Two analysis modes</h2>
+          <h2 className="font-display text-3xl text-[var(--charcoal)] mb-10 reveal">Two analysis modes</h2>
           <div className="grid md:grid-cols-2 gap-8">
-            <div className="bg-[var(--ivory)] rounded-sm p-7">
+            <div className="bg-[var(--ivory)] rounded-sm p-7 reveal stagger-child">
               <span className="text-xs font-mono text-[var(--accent)] mb-3 block">Browser Local ML</span>
               <h3 className="font-semibold text-[var(--charcoal)] mb-2">Logistic Regression in-browser</h3>
               <p className="text-sm text-[var(--ink-muted)] leading-relaxed">
@@ -91,7 +91,7 @@ export default function ProductPage() {
                 Works offline. Processing speed depends on your device&apos;s CPU.
               </p>
             </div>
-            <div className="bg-[var(--ivory)] rounded-sm p-7">
+            <div className="bg-[var(--ivory)] rounded-sm p-7 reveal stagger-child">
               <span className="text-xs font-mono text-[var(--accent)] mb-3 block">FastAPI Backend</span>
               <h3 className="font-semibold text-[var(--charcoal)] mb-2">Full ensemble on your machine</h3>
               <p className="text-sm text-[var(--ink-muted)] leading-relaxed">
@@ -104,7 +104,7 @@ export default function ProductPage() {
         </div>
       </section>
 
-      <section className="max-w-7xl mx-auto px-5 py-16 text-center">
+      <section className="max-w-7xl mx-auto px-5 py-16 text-center reveal">
         <h2 className="font-display text-3xl text-[var(--charcoal)] mb-4">Ready to try it?</h2>
         <div className="flex justify-center gap-3 flex-wrap">
           <Link href="/app" className="btn-primary">Start Culling</Link>

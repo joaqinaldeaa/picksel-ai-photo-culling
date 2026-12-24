@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Contact" };
 export default function ContactPage() {
   return (
     <div className="bg-[var(--ivory)]">
-      <section className="max-w-7xl mx-auto px-5 py-20">
+      <section className="max-w-7xl mx-auto px-5 py-20 reveal">
         <p className="section-label mb-6">Contact</p>
         <h1 className="font-display text-5xl text-[var(--charcoal)] max-w-lg leading-tight">
           Questions, feedback, or issues?
@@ -18,7 +18,7 @@ export default function ContactPage() {
       </section>
 
       <section className="max-w-7xl mx-auto px-5 pb-24 grid md:grid-cols-2 gap-8">
-        <div className="bg-white border border-[var(--border-warm)] rounded-sm p-8">
+        <div className="bg-white border border-[var(--border-warm)] rounded-sm p-8 reveal stagger-child">
           <h2 className="font-display text-2xl text-[var(--charcoal)] mb-3">GitHub Issues</h2>
           <p className="text-sm text-[var(--ink-muted)] leading-relaxed mb-5">
             Bug reports and feature requests. Please include your browser/OS, the error message
@@ -34,7 +34,7 @@ export default function ContactPage() {
           </Link>
         </div>
 
-        <div className="bg-white border border-[var(--border-warm)] rounded-sm p-8">
+        <div className="bg-white border border-[var(--border-warm)] rounded-sm p-8 reveal stagger-child">
           <h2 className="font-display text-2xl text-[var(--charcoal)] mb-3">GitHub Discussions</h2>
           <p className="text-sm text-[var(--ink-muted)] leading-relaxed mb-5">
             General questions, workflow ideas, and community conversation. No bug required —
@@ -50,7 +50,7 @@ export default function ContactPage() {
           </Link>
         </div>
 
-        <div className="md:col-span-2 bg-[var(--charcoal)] rounded-sm p-8">
+        <div className="md:col-span-2 bg-[var(--charcoal)] rounded-sm p-8 reveal stagger-child">
           <h2 className="font-display text-2xl text-white mb-3">View the source code</h2>
           <p className="text-sm text-white/70 leading-relaxed mb-5">
             Picksel is fully open-source. The ML training code, model weights, evaluation reports,

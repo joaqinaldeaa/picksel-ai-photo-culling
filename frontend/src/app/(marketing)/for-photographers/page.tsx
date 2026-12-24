@@ -45,7 +45,7 @@ const AUDIENCES = [
 export default function ForPhotographersPage() {
   return (
     <div className="bg-[var(--ivory)]">
-      <section className="max-w-7xl mx-auto px-5 py-20">
+      <section className="max-w-7xl mx-auto px-5 py-20 reveal">
         <p className="section-label mb-6">For photographers</p>
         <h1 className="font-display text-5xl md:text-6xl text-[var(--charcoal)] max-w-2xl leading-tight">
           Built for the photographers who shoot thousands of frames.
@@ -62,7 +62,7 @@ export default function ForPhotographersPage() {
           className={`border-t border-[var(--border-warm)] py-16 ${idx % 2 === 0 ? "bg-white" : ""}`}
         >
           <div className="max-w-7xl mx-auto px-5 grid md:grid-cols-[300px_1fr] gap-10">
-            <div>
+            <div className="reveal reveal-left">
               <h2 className="font-display text-2xl text-[var(--charcoal)] leading-tight mb-3">
                 {aud.type}
               </h2>
@@ -70,7 +70,7 @@ export default function ForPhotographersPage() {
                 Formats: {aud.formats}
               </p>
             </div>
-            <div className="space-y-5">
+            <div className="space-y-5 reveal reveal-right">
               <div>
                 <span className="text-xs font-semibold text-[var(--ink-muted)] uppercase tracking-wide">The challenge</span>
                 <p className="mt-1 text-sm text-[var(--ink-muted)] leading-relaxed">{aud.pain}</p>
@@ -90,7 +90,7 @@ export default function ForPhotographersPage() {
       {/* Limitations */}
       <section className="bg-[var(--charcoal)] py-16">
         <div className="max-w-7xl mx-auto px-5">
-          <h2 className="font-display text-3xl text-white mb-6">What Picksel does not do</h2>
+          <h2 className="font-display text-3xl text-white mb-6 reveal">What Picksel does not do</h2>
           <div className="grid md:grid-cols-2 gap-5">
             {[
               "It does not assess artistic merit, emotional impact, or storytelling quality.",
@@ -100,7 +100,7 @@ export default function ForPhotographersPage() {
               "The 'poor quality' label has lower precision (F1 60.85%) than the other four; use it as a signal, not a verdict.",
               "HEIC and camera RAW support requires the FastAPI backend (Python) — not available in browser-only mode.",
             ].map((point, i) => (
-              <div key={i} className="flex gap-3 text-sm text-white/70">
+              <div key={i} className="flex gap-3 text-sm text-white/70 reveal stagger-child">
                 <span className="shrink-0 mt-0.5 text-white/40 font-mono">×</span>
                 {point}
               </div>
@@ -109,7 +109,7 @@ export default function ForPhotographersPage() {
         </div>
       </section>
 
-      <section className="max-w-7xl mx-auto px-5 py-16 text-center">
+      <section className="max-w-7xl mx-auto px-5 py-16 text-center reveal">
         <h2 className="font-display text-3xl text-[var(--charcoal)] mb-4">Start with a demo shoot</h2>
         <p className="text-[var(--ink-muted)] mb-7 text-sm">The workspace includes 14 demonstration photos with pre-labeled assessments.</p>
         <Link href="/app" className="btn-primary">Open Workspace</Link>

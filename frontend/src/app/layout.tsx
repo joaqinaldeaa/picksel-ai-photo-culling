@@ -38,6 +38,10 @@ export default function RootLayout({
       <body
         className={`${inter.variable} ${dmSerifDisplay.variable} ${jetbrainsMono.variable} font-sans`}
       >
+        {/* Without JS, scroll-reveal elements must still be visible. */}
+        <noscript>
+          <style>{`.reveal{opacity:1!important;transform:none!important}`}</style>
+        </noscript>
         {children}
       </body>
     </html>

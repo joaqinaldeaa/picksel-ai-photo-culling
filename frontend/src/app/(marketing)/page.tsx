@@ -42,28 +42,11 @@ export default function HomePage() {
   const [revealed, setRevealed] = useState(false);
   const heroRef = useRef<HTMLDivElement>(null);
 
-  // Stagger-reveal on mount
+  // Stagger-reveal hero on mount (scroll-reveal for the rest is handled
+  // globally by RevealProvider, which re-scans on every route change).
   useEffect(() => {
     const timer = setTimeout(() => setRevealed(true), 80);
     return () => clearTimeout(timer);
-  }, []);
-
-  // Scroll-reveal for sections
-  useEffect(() => {
-    const els = document.querySelectorAll<HTMLElement>(".reveal");
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((e) => {
-          if (e.isIntersecting) {
-            e.target.classList.add("in-view");
-            io.unobserve(e.target);
-          }
-        });
-      },
-      { threshold: 0.1, rootMargin: "0px 0px -8% 0px" }
-    );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
   }, []);
 
   const hovered = hoveredId !== null ? DEMO_FRAMES.find((f) => f.id === hoveredId) : null;
@@ -128,10 +111,11 @@ export default function HomePage() {
             className="contact-sheet rounded-sm"
             style={{ gridTemplateColumns: "repeat(4, 1fr)" }}
           >
-            {DEMO_FRAMES.slice(0, 12).map((frame) => (
+            {DEMO_FRAMES.slice(0, 12).map((frame, i) => (
               <div
                 key={frame.id}
-                className="contact-sheet-frame aspect-[4/3]"
+                className={`contact-sheet-frame aspect-[4/3] ${revealed ? "hero-frame" : "opacity-0"}`}
+                style={{ animationDelay: `${120 + i * 55}ms` }}
                 onMouseEnter={() => setHoveredId(frame.id)}
                 onMouseLeave={() => setHoveredId(null)}
               >

@@ -56,7 +56,7 @@ const QUESTIONS = [
 export default function FAQPage() {
   return (
     <div className="bg-[var(--ivory)]">
-      <section className="max-w-7xl mx-auto px-5 py-20">
+      <section className="max-w-7xl mx-auto px-5 py-20 reveal">
         <p className="section-label mb-6">FAQ</p>
         <h1 className="font-display text-5xl md:text-5xl text-[var(--charcoal)] max-w-xl leading-tight">
           Common questions.
@@ -66,7 +66,7 @@ export default function FAQPage() {
       <section className="max-w-3xl mx-auto px-5 pb-24">
         <div className="space-y-1">
           {QUESTIONS.map((faq, i) => (
-            <details key={i} className="group border border-[var(--border-warm)] rounded-sm bg-white overflow-hidden">
+            <details key={i} className="group border border-[var(--border-warm)] rounded-sm bg-white overflow-hidden reveal stagger-child">
               <summary className="flex items-center justify-between gap-4 px-6 py-5 cursor-pointer list-none select-none">
                 <span className="text-sm font-semibold text-[var(--charcoal)] leading-snug pr-4">
                   {faq.q}
