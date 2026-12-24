@@ -57,7 +57,7 @@ export default function HowItWorksPage() {
           Import, analyze, review, export.
         </h1>
         <p className="mt-5 text-[var(--ink-muted)] max-w-xl leading-relaxed">
-          Picksel's workflow maps to how photographers already work —
+          Picksel&apos;s workflow maps to how photographers already work —
           it inserts a one-step AI assessment between import and editing.
         </p>
       </section>
