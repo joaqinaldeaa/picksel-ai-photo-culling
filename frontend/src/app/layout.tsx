@@ -21,9 +21,14 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Picksel — Optical Photo Culling Studio",
+  title: "Picksel — AI Photo Culling Studio",
   description:
-    "Alat kurasi foto lokal berbantuan AI untuk fotografer profesional. Analisis ketajaman, eksposur, dan komposisi tanpa mengunggah foto klien ke cloud.",
+    "AI-assisted photo culling built for photographers. Evaluate sharpness, exposure, and composition 100% locally — no cloud uploads required.",
+  openGraph: {
+    title: "Picksel — AI Photo Culling Studio",
+    description: "Find your best shots faster with on-device AI quality analysis.",
+    type: "website",
+  },
 };
 
 export default function RootLayout({
@@ -33,7 +38,7 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="id"
+      lang="en"
       className={`${inter.variable} ${newsreader.variable} ${jetbrainsMono.variable}`}
     >
       <body className="min-h-screen font-sans antialiased">{children}</body>
