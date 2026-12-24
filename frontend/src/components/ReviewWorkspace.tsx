@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   Check,
@@ -464,27 +464,70 @@ export function ReviewWorkspace({
 
   const loupeIndex = loupePhotoId ? items.findIndex((i) => i.id === loupePhotoId) : -1;
 
+  // ── Vintage Fallout color helpers ──────────────────────────────────────────
+  const SIDEBAR_BG = "linear-gradient(180deg, #0D0F0A 0%, #0A0C08 60%, #0D0F0A 100%)";
+  const PANEL_BORDER = "1px solid rgba(180,154,98,0.22)";
+  const RAIL_HEADER = {
+    fontFamily: "var(--font-display, 'Bungee', serif)" as const,
+    fontSize: "9px",
+    letterSpacing: "0.18em",
+    textTransform: "uppercase" as const,
+    color: "#E5B95E",
+    textShadow: "0 0 10px rgba(229,185,94,0.5), 0 0 20px rgba(229,185,94,0.15)",
+  };
+
+  const SidebarSection = ({ label, children }: { label: string; children: ReactNode }) => (
+    <div>
+      <div className="mb-2 flex items-center gap-2">
+        {/* Corner bracket decoration */}
+        <span style={{ color: "rgba(185,99,60,0.7)", fontFamily: "monospace", fontSize: "10px", lineHeight: 1 }}>▸</span>
+        <span style={RAIL_HEADER}>{label}</span>
+        <div className="flex-1" style={{ height: "1px", background: "linear-gradient(90deg, rgba(229,185,94,0.3), transparent)" }} />
+      </div>
+      {children}
+    </div>
+  );
+
   return (
-    <div className="flex flex-col lg:h-[calc(100vh-53px)] lg:overflow-hidden" style={{ background: "#1A1C17", color: "rgba(220,210,185,0.9)" }}>
-      {/* Main 3-Pane Studio Shell (Locked Sticky Height on Desktop — Fixes Audit Bug #15!) */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[240px_1fr] xl:grid-cols-[240px_1fr_340px]">
-        {/* LEFT RAIL — AI Groups, Smart Filters & Decisions — Atomic Age Fallout */}
+    <div className="flex flex-col lg:h-[calc(100vh-53px)] lg:overflow-hidden"
+      style={{ background: "#0D0F0A", color: "rgba(220,210,185,0.9)" }}>
+
+      {/* Main 3-Pane Studio Shell */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[248px_1fr] xl:grid-cols-[248px_1fr_344px]">
+
+        {/* ═══════════════════════════════════════════════════════════════════
+            LEFT RAIL — Fallout PIP-Boy style navigation panel
+            ═══════════════════════════════════════════════════════════════════ */}
         <aside
-          className="ws-sidebar overflow-y-auto border-b p-4 lg:border-b-0 lg:border-r"
+          className="ws-sidebar overflow-y-auto border-b p-3.5 lg:border-b-0 lg:border-r"
           style={{
-            background: "linear-gradient(180deg,#1A1C17 0%,#161812 100%)",
-            borderColor: "rgba(180,154,98,0.18)",
+            background: SIDEBAR_BG,
+            borderColor: "rgba(180,154,98,0.22)",
+            borderRight: "1px solid rgba(180,154,98,0.22)",
+            boxShadow: "inset -1px 0 0 rgba(0,0,0,0.5), 2px 0 8px rgba(0,0,0,0.3)",
           }}
         >
-          <div className="space-y-5">
+          {/* Top panel label — matches landing page .stencil style */}
+          <div className="mb-4 pb-3" style={{ borderBottom: "1px solid rgba(229,185,94,0.2)" }}>
+            <div style={{
+              fontFamily: "var(--font-display, 'Bungee', serif)",
+              fontSize: "11px",
+              letterSpacing: "0.2em",
+              color: "#E5B95E",
+              textShadow: "0 0 12px rgba(229,185,94,0.6)",
+              textTransform: "uppercase",
+            }}>
+              ◈ Picksel Lab
+            </div>
+            <div style={{ fontFamily: "var(--font-mono)", fontSize: "8px", color: "rgba(180,154,98,0.5)", letterSpacing: "0.1em", marginTop: "2px" }}>
+              CONTACT SHEET INTERFACE v7
+            </div>
+          </div>
+
+          <div className="space-y-4">
 
             {/* ── FILTER CERDAS ─────────────────────────────────────────────── */}
-            <div>
-              {/* Stencil section header */}
-              <div className="mb-2 flex items-center gap-2">
-                <span className="ws-label">Filter Cerdas</span>
-                <div className="flex-1 h-px" style={{ background: "rgba(180,154,98,0.2)" }} />
-              </div>
+            <SidebarSection label="Filter Cerdas">
               <div className="space-y-0.5">
                 {(
                   [
@@ -500,170 +543,180 @@ export function ReviewWorkspace({
                       key={key}
                       type="button"
                       onClick={() => { setSpecialFilter(key); setPage(1); }}
-                      className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-xs transition-all"
+                      className="flex w-full items-center justify-between px-2.5 py-1.5 text-left transition-all"
                       style={{
                         fontFamily: "var(--font-mono, monospace)",
                         fontSize: "10px",
-                        letterSpacing: "0.04em",
-                        borderRadius: "2px",
-                        background: active ? "rgba(229,185,94,0.10)" : "transparent",
-                        border: active ? "1px solid rgba(229,185,94,0.35)" : "1px solid transparent",
-                        color: active ? "var(--brass)" : "rgba(220,210,185,0.55)",
-                        boxShadow: active ? "0 0 8px rgba(229,185,94,0.12) inset" : "none",
+                        letterSpacing: "0.05em",
+                        borderRadius: "0",
+                        background: active ? "linear-gradient(90deg,rgba(229,185,94,0.14) 0%,rgba(229,185,94,0.05) 100%)" : "transparent",
+                        borderLeft: active ? "2px solid #E5B95E" : "2px solid transparent",
+                        borderTop: "none", borderRight: "none", borderBottom: "none",
+                        color: active ? "#E5B95E" : "rgba(180,154,98,0.65)",
+                        paddingLeft: active ? "10px" : "10px",
                       }}
                     >
                       <span className="flex items-center gap-1.5 truncate">
-                        {Icon && <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: active ? "var(--brass)" : "rgba(220,210,185,0.4)" }} />}
+                        {Icon && <Icon className="h-3 w-3 shrink-0" />}
                         <span className="truncate">{label}</span>
                       </span>
                       {badge !== null && (
-                        <span style={{ fontFamily: "var(--font-mono)", fontSize: "9px", color: active ? "var(--brass)" : "rgba(180,154,98,0.5)" }}>{badge}</span>
+                        <span style={{ fontFamily: "var(--font-mono)", fontSize: "9px", opacity: 0.8 }}>{badge}</span>
                       )}
                     </button>
                   );
                 })}
               </div>
-            </div>
+            </SidebarSection>
 
             {/* ── GRUP DETEKSI AI ───────────────────────────────────────────── */}
-            <div style={{ borderTop: "1px solid rgba(180,154,98,0.15)", paddingTop: "1rem" }}>
-              <div className="mb-2 flex items-center gap-2">
-                <span className="ws-label">Deteksi AI</span>
-                <div className="flex-1 h-px" style={{ background: "rgba(180,154,98,0.2)" }} />
-              </div>
-              <div className="space-y-0.5">
-                {GROUP_ORDER.map((g) => {
-                  const active = activeGroup === g;
-                  const count = counts?.groups[g] ?? 0;
-                  return (
-                    <button
-                      key={g}
-                      type="button"
-                      onClick={() => { setActiveGroup(g); setPage(1); }}
-                      className="flex w-full items-center justify-between px-2.5 py-1.5 transition-all"
-                      style={{
-                        fontFamily: "var(--font-mono, monospace)",
-                        fontSize: "10px",
-                        letterSpacing: "0.04em",
-                        borderRadius: "2px",
-                        background: active ? "rgba(77,129,126,0.12)" : "transparent",
-                        border: active ? "1px solid rgba(77,129,126,0.35)" : "1px solid transparent",
-                        color: active ? "var(--teal)" : "rgba(220,210,185,0.5)",
-                        boxShadow: active ? "0 0 8px rgba(77,129,126,0.1) inset" : "none",
-                      }}
-                    >
-                      <span>{GROUP_LABELS[g]}</span>
-                      <span style={{ fontFamily: "var(--font-mono)", fontSize: "9px", color: active ? "var(--teal)" : "rgba(180,154,98,0.4)" }}>{count}</span>
-                    </button>
-                  );
-                })}
-              </div>
+            <div style={{ borderTop: "1px solid rgba(180,154,98,0.14)", paddingTop: "1rem" }}>
+              <SidebarSection label="Deteksi AI">
+                <div className="space-y-0.5">
+                  {GROUP_ORDER.map((g) => {
+                    const active = activeGroup === g;
+                    const count = counts?.groups[g] ?? 0;
+                    const catColor: Record<string, string> = {
+                      all: "#E5B95E", bagus: "#7BD0A2", blur: "#E5B95E",
+                      off_center: "#9FC9DA", poor_quality: "#D0A5C4",
+                      overexposed: "#E57A50", underexposed: "#A9A4C4",
+                    };
+                    const col = catColor[g] ?? "#E5B95E";
+                    return (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => { setActiveGroup(g); setPage(1); }}
+                        className="flex w-full items-center justify-between px-2.5 py-1.5 transition-all"
+                        style={{
+                          fontFamily: "var(--font-mono, monospace)",
+                          fontSize: "10px",
+                          letterSpacing: "0.05em",
+                          background: active ? `linear-gradient(90deg,${col}18 0%,${col}08 100%)` : "transparent",
+                          borderLeft: active ? `2px solid ${col}` : "2px solid transparent",
+                          borderTop: "none", borderRight: "none", borderBottom: "none",
+                          color: active ? col : "rgba(180,154,98,0.65)",
+                          paddingLeft: "10px",
+                        }}
+                      >
+                        <span>{GROUP_LABELS[g]}</span>
+                        <span style={{ fontFamily: "var(--font-mono)", fontSize: "9px", opacity: 0.75 }}>{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </SidebarSection>
             </div>
 
             {/* ── STATUS KEPUTUSAN ──────────────────────────────────────────── */}
-            <div style={{ borderTop: "1px solid rgba(180,154,98,0.15)", paddingTop: "1rem" }}>
-              <div className="mb-2 flex items-center gap-2">
-                <span className="ws-label">Status Keputusan</span>
-                <div className="flex-1 h-px" style={{ background: "rgba(180,154,98,0.2)" }} />
-              </div>
-              <div className="space-y-0.5">
-                {(
-                  [
-                    ["all",       "Semua Status",     counts?.total ?? 0],
-                    ["keep",      "Simpan (Keep)",    counts?.decisions.keep ?? 0],
-                    ["reject",    "Tolak (Reject)",   counts?.decisions.reject ?? 0],
-                    ["undecided", "Belum Diputuskan", counts?.decisions.undecided ?? 0],
-                  ] as Array<[DecisionStatus | "all", string, number]>
-                ).map(([st, lbl, cnt]) => {
-                  const active = decisionFilter === st;
-                  const accentColor = st === "keep" ? "rgba(127,214,163,0.9)" : st === "reject" ? "var(--rust)" : "var(--brass)";
-                  return (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => { setDecisionFilter(st); setPage(1); }}
-                      className="flex w-full items-center justify-between px-2.5 py-1.5 transition-all"
-                      style={{
-                        fontFamily: "var(--font-mono, monospace)",
-                        fontSize: "10px",
-                        letterSpacing: "0.04em",
-                        borderRadius: "2px",
-                        background: active ? "rgba(255,255,255,0.05)" : "transparent",
-                        border: active ? `1px solid ${accentColor}50` : "1px solid transparent",
-                        color: active ? accentColor : "rgba(220,210,185,0.5)",
-                      }}
-                    >
-                      <span>{lbl}</span>
-                      <span style={{ fontFamily: "var(--font-mono)", fontSize: "9px" }}>{cnt}</span>
-                    </button>
-                  );
-                })}
-              </div>
+            <div style={{ borderTop: "1px solid rgba(180,154,98,0.14)", paddingTop: "1rem" }}>
+              <SidebarSection label="Status Keputusan">
+                <div className="space-y-0.5">
+                  {(
+                    [
+                      ["all",       "Semua Status",     counts?.total ?? 0,            "#E5B95E"],
+                      ["keep",      "Simpan (Keep)",    counts?.decisions.keep ?? 0,   "#7BD0A2"],
+                      ["reject",    "Tolak (Reject)",   counts?.decisions.reject ?? 0, "#E57A50"],
+                      ["undecided", "Belum Diputuskan", counts?.decisions.undecided ?? 0, "rgba(180,154,98,0.6)"],
+                    ] as Array<[DecisionStatus | "all", string, number, string]>
+                  ).map(([st, lbl, cnt, col]) => {
+                    const active = decisionFilter === st;
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => { setDecisionFilter(st); setPage(1); }}
+                        className="flex w-full items-center justify-between px-2.5 py-1.5 transition-all"
+                        style={{
+                          fontFamily: "var(--font-mono, monospace)",
+                          fontSize: "10px",
+                          letterSpacing: "0.05em",
+                          background: active ? `linear-gradient(90deg,${col}18 0%,transparent 100%)` : "transparent",
+                          borderLeft: active ? `2px solid ${col}` : "2px solid transparent",
+                          borderTop: "none", borderRight: "none", borderBottom: "none",
+                          color: active ? col : "rgba(180,154,98,0.65)",
+                          paddingLeft: "10px",
+                        }}
+                      >
+                        <span>{lbl}</span>
+                        <span style={{ fontFamily: "var(--font-mono)", fontSize: "9px", opacity: 0.75 }}>{cnt}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </SidebarSection>
             </div>
 
             {/* ── BINTANG & LABEL WARNA ─────────────────────────────────────── */}
-            <div className="space-y-3" style={{ borderTop: "1px solid rgba(180,154,98,0.15)", paddingTop: "1rem" }}>
-              {/* Bintang */}
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="ws-label">Minimal Bintang</span>
+            <div className="space-y-3" style={{ borderTop: "1px solid rgba(180,154,98,0.14)", paddingTop: "1rem" }}>
+              <SidebarSection label="Minimal Bintang">
+                <div className="flex items-center gap-2 px-2.5">
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button key={n} type="button"
+                        onClick={() => { setMinStars((cur) => (cur === n ? 0 : n)); setPage(1); }}
+                        className="p-0.5 transition-transform hover:scale-110">
+                        <Star className="h-3.5 w-3.5"
+                          style={{ color: n <= minStars ? "#E5B95E" : "rgba(180,154,98,0.25)",
+                            fill: n <= minStars ? "#E5B95E" : "none" }} />
+                      </button>
+                    ))}
+                  </div>
                   {minStars > 0 && (
                     <button type="button" onClick={() => setMinStars(0)}
-                      style={{ fontFamily: "var(--font-mono)", fontSize: "9px", color: "var(--rust)" }}
-                      className="hover:underline">
-                      Reset
+                      style={{ fontFamily: "var(--font-mono)", fontSize: "8px", color: "#E57A50" }}>
+                      ✕
                     </button>
                   )}
                 </div>
-                <div className="flex items-center gap-1">
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <button key={n} type="button"
-                      onClick={() => { setMinStars((cur) => (cur === n ? 0 : n)); setPage(1); }}
-                      className="p-0.5">
-                      <Star className={`h-3.5 w-3.5 ${n <= minStars ? "fill-[#E5B95E] text-[#E5B95E]" : ""}`}
-                        style={{ color: n <= minStars ? "var(--brass)" : "rgba(180,154,98,0.3)" }} />
-                    </button>
-                  ))}
-                </div>
-              </div>
+              </SidebarSection>
 
-              {/* Label Warna */}
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="ws-label">Label Warna</span>
-                  {colorFilter !== "all" && (
-                    <button type="button" onClick={() => setColorFilter("all")}
-                      style={{ fontFamily: "var(--font-mono)", fontSize: "9px", color: "var(--rust)" }}
-                      className="hover:underline">
-                      Reset
-                    </button>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
+              <SidebarSection label="Label Warna">
+                <div className="flex items-center gap-2 px-2.5">
                   {COLOR_LABELS.map((c) => (
                     <button key={c.id} type="button" title={c.name}
                       onClick={() => { setColorFilter((cur) => (cur === c.id ? "all" : c.id)); setPage(1); }}
-                      style={{ backgroundColor: c.hex }}
-                      className={`h-3.5 w-3.5 rounded-full transition ${
-                        colorFilter === c.id
-                          ? "ring-2 ring-[var(--brass)] ring-offset-1"
-                          : "opacity-50 hover:opacity-100"
-                      }`}
+                      className="transition-all"
+                      style={{
+                        width: "14px", height: "14px",
+                        borderRadius: "2px",
+                        backgroundColor: c.hex,
+                        border: colorFilter === c.id ? "2px solid #E5B95E" : "1px solid rgba(255,255,255,0.2)",
+                        opacity: colorFilter !== "all" && colorFilter !== c.id ? 0.3 : 1,
+                        boxShadow: colorFilter === c.id ? `0 0 8px ${c.hex}80` : "none",
+                      }}
                       aria-label={c.name}
                     />
                   ))}
+                  {colorFilter !== "all" && (
+                    <button type="button" onClick={() => setColorFilter("all")}
+                      style={{ fontFamily: "var(--font-mono)", fontSize: "8px", color: "#E57A50" }}>✕</button>
+                  )}
                 </div>
-              </div>
+              </SidebarSection>
             </div>
 
             {/* ── SETTINGS SHORTCUT ─────────────────────────────────────────── */}
-            <div style={{ borderTop: "1px solid rgba(180,154,98,0.15)", paddingTop: "1rem" }}>
+            <div style={{ borderTop: "1px solid rgba(180,154,98,0.14)", paddingTop: "1rem" }}>
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="btn-dark flex w-full items-center justify-center gap-1.5 py-2 text-[11px]"
+                className="flex w-full items-center justify-center gap-2 py-2 transition-all"
+                style={{
+                  fontFamily: "var(--font-display, 'Bungee', serif)",
+                  fontSize: "9px",
+                  letterSpacing: "0.14em",
+                  textTransform: "uppercase",
+                  color: "#E5B95E",
+                  background: "linear-gradient(180deg,#1A1C17 0%,#141610 100%)",
+                  border: "1px solid rgba(229,185,94,0.3)",
+                  borderRadius: "1px",
+                  boxShadow: "inset 0 1px 0 rgba(229,185,94,0.1), 0 1px 0 rgba(0,0,0,0.5)",
+                }}
+                onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(229,185,94,0.6)"; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(229,185,94,0.3)"; }}
               >
-                <SlidersHorizontal className="h-3.5 w-3.5" style={{ color: "var(--brass)" }} />
+                <SlidersHorizontal className="h-3.5 w-3.5" />
                 Preset &amp; Sensitivitas AI
               </button>
             </div>
@@ -671,17 +724,24 @@ export function ReviewWorkspace({
           </div>
         </aside>
 
-        {/* CENTER — Pro Contact Sheet Toolbar + Scrollable Thumbnail Grid */}
-        <section className="flex min-h-0 flex-col" style={{ background: "#161812" }}>
+        {/* ═══════════════════════════════════════════════════════════════════
+            CENTER — Contact Sheet (Pro Toolbar + Film-Frame Grid)
+            ═══════════════════════════════════════════════════════════════════ */}
+        <section className="flex min-h-0 flex-col" style={{ background: "#0D0F0A" }}>
+
           {/* ── Top Pro Toolbar — Atomic Age Fallout ───────────────────────── */}
           <div
             className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"
-            style={{ borderBottom: "1px solid rgba(180,154,98,0.18)", background: "linear-gradient(180deg,#1E201A 0%,#161812 100%)" }}
+            style={{
+              borderBottom: "1px solid rgba(180,154,98,0.22)",
+              background: "linear-gradient(180deg,#141610 0%,#0D0F0A 100%)",
+              boxShadow: "0 1px 0 rgba(0,0,0,0.5)",
+            }}
           >
             {/* Search & Sort */}
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2" style={{ color: "rgba(180,154,98,0.5)" }} />
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2" style={{ color: "rgba(180,154,98,0.4)" }} />
                 <input
                   type="text"
                   value={searchQuery}
@@ -689,10 +749,10 @@ export function ReviewWorkspace({
                   placeholder="Cari file / EXIF..."
                   className="w-36 py-1 pl-8 pr-2 outline-none sm:w-44"
                   style={{
-                    borderRadius: "2px",
+                    borderRadius: "1px",
                     border: "1px solid rgba(140,117,68,0.3)",
-                    background: "#11100F",
-                    color: "var(--brass)",
+                    background: "#080908",
+                    color: "#E5B95E",
                     fontFamily: "var(--font-mono)",
                     fontSize: "11px",
                   }}
@@ -706,10 +766,10 @@ export function ReviewWorkspace({
                 value={sortBy}
                 onChange={(e) => { setSortBy(e.target.value as SortMode); setPage(1); }}
                 style={{
-                  borderRadius: "2px",
+                  borderRadius: "1px",
                   border: "1px solid rgba(140,117,68,0.3)",
-                  background: "#11100F",
-                  color: "var(--brass)",
+                  background: "#080908",
+                  color: "#E5B95E",
                   fontFamily: "var(--font-mono)",
                   fontSize: "11px",
                   padding: "4px 8px",
@@ -726,8 +786,8 @@ export function ReviewWorkspace({
 
               {/* Density S/M/L */}
               <div
-                className="hidden items-center p-0.5 sm:flex"
-                style={{ border: "1px solid rgba(140,117,68,0.3)", borderRadius: "2px", background: "#11100F", fontFamily: "var(--font-mono)", fontSize: "10px" }}
+                className="hidden items-center sm:flex"
+                style={{ border: "1px solid rgba(140,117,68,0.3)", borderRadius: "1px", background: "#080908", fontFamily: "var(--font-mono)", fontSize: "10px" }}
               >
                 {([ ["compact", "S"], ["standard", "M"], ["large", "L"] ] as Array<[GridDensity, string]>).map(([d, lbl]) => (
                   <button
@@ -735,11 +795,11 @@ export function ReviewWorkspace({
                     type="button"
                     onClick={() => setDensity(d)}
                     style={{
-                      borderRadius: "2px",
-                      padding: "1px 8px",
-                      background: density === d ? "rgba(140,117,68,0.3)" : "transparent",
-                      color: density === d ? "var(--brass)" : "rgba(180,154,98,0.4)",
+                      padding: "2px 8px",
+                      background: density === d ? "rgba(229,185,94,0.2)" : "transparent",
+                      color: density === d ? "#E5B95E" : "rgba(180,154,98,0.4)",
                       fontFamily: "var(--font-mono)",
+                      borderRight: d !== "large" ? "1px solid rgba(140,117,68,0.2)" : "none",
                     }}
                   >
                     {lbl}
@@ -751,21 +811,22 @@ export function ReviewWorkspace({
             {/* Action Buttons */}
             <div className="flex flex-wrap items-center gap-1.5" style={{ fontFamily: "var(--font-mono)", fontSize: "10px" }}>
               {[
-                { label: "Survey (N)", icon: Layers, onClick: openSurveyForFocused, active: false, accent: "brass" },
-                { label: "A/B (C)", icon: Columns2, onClick: openCompareFromSelection, active: false, accent: "none" },
-              ].map(({ label, icon: Icon, onClick, accent }) => (
+                { label: "Survey (N)", icon: Layers, onClick: openSurveyForFocused },
+                { label: "A/B (C)", icon: Columns2, onClick: openCompareFromSelection },
+              ].map(({ label, icon: Icon, onClick }) => (
                 <button
                   key={label}
                   type="button"
                   onClick={onClick}
                   className="inline-flex items-center gap-1 px-2 py-1 transition-all"
                   style={{
-                    borderRadius: "2px",
+                    borderRadius: "1px",
                     border: "1px solid rgba(140,117,68,0.3)",
-                    background: "rgba(255,255,255,0.03)",
-                    color: accent === "brass" ? "var(--brass)" : "rgba(220,210,185,0.6)",
+                    background: "linear-gradient(180deg,#1A1C17 0%,#141610 100%)",
+                    color: "#E5B95E",
+                    boxShadow: "inset 0 1px 0 rgba(229,185,94,0.08)",
                   }}
-                  onMouseEnter={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(229,185,94,0.5)")}
+                  onMouseEnter={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(229,185,94,0.6)")}
                   onMouseLeave={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(140,117,68,0.3)")}
                 >
                   <Icon className="h-3 w-3" /> {label}
@@ -777,10 +838,11 @@ export function ReviewWorkspace({
                 onClick={() => setFaceCropGrid((v) => !v)}
                 className="inline-flex items-center gap-1 px-2 py-1 transition-all"
                 style={{
-                  borderRadius: "2px",
-                  border: faceCropGrid ? "1px solid var(--rust)" : "1px solid rgba(140,117,68,0.3)",
-                  background: faceCropGrid ? "rgba(185,99,60,0.15)" : "rgba(255,255,255,0.03)",
-                  color: faceCropGrid ? "var(--rust)" : "rgba(220,210,185,0.6)",
+                  borderRadius: "1px",
+                  border: faceCropGrid ? "1px solid rgba(185,99,60,0.7)" : "1px solid rgba(140,117,68,0.3)",
+                  background: faceCropGrid ? "rgba(185,99,60,0.2)" : "linear-gradient(180deg,#1A1C17 0%,#141610 100%)",
+                  color: faceCropGrid ? "#E57A50" : "#E5B95E",
+                  boxShadow: "inset 0 1px 0 rgba(229,185,94,0.08)",
                 }}
               >
                 <User className="h-3 w-3" /> Wajah (F)
@@ -791,10 +853,11 @@ export function ReviewWorkspace({
                 onClick={() => setAutoAdvance((v) => !v)}
                 className="inline-flex items-center gap-1 px-2 py-1 transition-all"
                 style={{
-                  borderRadius: "2px",
-                  border: autoAdvance ? "1px solid rgba(77,129,126,0.5)" : "1px solid rgba(140,117,68,0.3)",
-                  background: autoAdvance ? "rgba(77,129,126,0.12)" : "rgba(255,255,255,0.03)",
-                  color: autoAdvance ? "var(--teal)" : "rgba(220,210,185,0.5)",
+                  borderRadius: "1px",
+                  border: autoAdvance ? "1px solid rgba(77,129,126,0.6)" : "1px solid rgba(140,117,68,0.3)",
+                  background: autoAdvance ? "rgba(77,129,126,0.15)" : "linear-gradient(180deg,#1A1C17 0%,#141610 100%)",
+                  color: autoAdvance ? "#7BD0A2" : "#E5B95E",
+                  boxShadow: "inset 0 1px 0 rgba(229,185,94,0.08)",
                 }}
               >
                 <FastForward className="h-3 w-3" /> Auto
@@ -805,7 +868,13 @@ export function ReviewWorkspace({
                 disabled={undoStack.length === 0 || saving}
                 onClick={() => void handleUndo()}
                 className="inline-flex items-center gap-1 px-2 py-1 transition-all disabled:opacity-30"
-                style={{ borderRadius: "2px", border: "1px solid rgba(140,117,68,0.3)", background: "rgba(255,255,255,0.03)", color: "rgba(220,210,185,0.6)" }}
+                style={{
+                  borderRadius: "1px",
+                  border: "1px solid rgba(140,117,68,0.3)",
+                  background: "linear-gradient(180deg,#1A1C17 0%,#141610 100%)",
+                  color: "#E5B95E",
+                  boxShadow: "inset 0 1px 0 rgba(229,185,94,0.08)",
+                }}
                 title="Batalkan aksi terakhir (Ctrl+Z)"
               >
                 <Undo2 className="h-3 w-3" />
@@ -815,7 +884,7 @@ export function ReviewWorkspace({
                 type="button"
                 onClick={() => setMobileInspectorOpen((v) => !v)}
                 className="inline-flex items-center gap-1 px-2 py-1 xl:hidden"
-                style={{ borderRadius: "2px", border: "1px solid rgba(140,117,68,0.3)", background: "rgba(255,255,255,0.03)", color: "rgba(220,210,185,0.6)" }}
+                style={{ borderRadius: "1px", border: "1px solid rgba(140,117,68,0.3)", background: "linear-gradient(180deg,#1A1C17 0%,#141610 100%)", color: "#E5B95E" }}
               >
                 <PanelRight className="h-3 w-3" />
               </button>
@@ -825,15 +894,21 @@ export function ReviewWorkspace({
           {/* ── Bulk Action Bar ─────────────────────────────────────────────── */}
           <div
             className="flex flex-wrap items-center justify-between gap-2 px-4 py-1.5"
-            style={{ borderBottom: "1px solid rgba(180,154,98,0.12)", background: "#13150F", fontFamily: "var(--font-mono)", fontSize: "10px" }}
+            style={{
+              borderBottom: "1px solid rgba(180,154,98,0.14)",
+              background: "#0A0C08",
+              fontFamily: "var(--font-mono)",
+              fontSize: "10px",
+              color: "rgba(180,154,98,0.5)",
+            }}
           >
-            <div className="flex items-center gap-2" style={{ color: "rgba(180,154,98,0.5)" }}>
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => { if (allVisibleSelected) setSelectedIds(new Set()); else setSelectedIds(new Set(items.map((i) => i.id))); }}
-                style={{ color: "rgba(220,210,185,0.7)" }}
-                onMouseEnter={e => ((e.currentTarget as HTMLButtonElement).style.color = "var(--brass)")}
-                onMouseLeave={e => ((e.currentTarget as HTMLButtonElement).style.color = "rgba(220,210,185,0.7)")}
+                style={{ color: "rgba(180,154,98,0.65)" }}
+                onMouseEnter={e => ((e.currentTarget as HTMLButtonElement).style.color = "#E5B95E")}
+                onMouseLeave={e => ((e.currentTarget as HTMLButtonElement).style.color = "rgba(180,154,98,0.65)")}
               >
                 {allVisibleSelected ? "Batal Pilih Halaman" : `Pilih Halaman (${items.length})`}
               </button>
@@ -847,39 +922,27 @@ export function ReviewWorkspace({
             <div className="flex flex-wrap items-center gap-1.5">
               {selectedIds.size > 0 ? (
                 <>
-                  <button
-                    type="button"
-                    disabled={saving}
+                  <button type="button" disabled={saving}
                     onClick={() => void runBulkAction({ photoIds: Array.from(selectedIds), status: "keep" })}
-                    style={{ borderRadius: "2px", border: "1px solid rgba(77,129,126,0.5)", background: "rgba(77,129,126,0.12)", color: "var(--teal)", padding: "2px 8px" }}
-                  >
+                    style={{ borderRadius: "1px", border: "1px solid rgba(77,129,126,0.5)", background: "rgba(77,129,126,0.12)", color: "#7BD0A2", padding: "2px 8px" }}>
                     Simpan ({selectedIds.size})
                   </button>
-                  <button
-                    type="button"
-                    disabled={saving}
+                  <button type="button" disabled={saving}
                     onClick={() => void runBulkAction({ photoIds: Array.from(selectedIds), status: "reject" })}
-                    style={{ borderRadius: "2px", border: "1px solid rgba(185,99,60,0.5)", background: "rgba(185,99,60,0.12)", color: "var(--rust)", padding: "2px 8px" }}
-                  >
+                    style={{ borderRadius: "1px", border: "1px solid rgba(185,99,60,0.5)", background: "rgba(185,99,60,0.12)", color: "#E57A50", padding: "2px 8px" }}>
                     Tolak ({selectedIds.size})
                   </button>
-                  <button
-                    type="button"
-                    disabled={saving}
+                  <button type="button" disabled={saving}
                     onClick={() => void runBulkAction({ photoIds: Array.from(selectedIds), ignoreFlags: true })}
-                    style={{ borderRadius: "2px", border: "1px solid rgba(140,117,68,0.3)", background: "rgba(255,255,255,0.03)", color: "rgba(220,210,185,0.6)", padding: "2px 8px" }}
-                  >
+                    style={{ borderRadius: "1px", border: "1px solid rgba(140,117,68,0.3)", background: "rgba(255,255,255,0.03)", color: "rgba(180,154,98,0.6)", padding: "2px 8px" }}>
                     Abaikan Flag
                   </button>
                 </>
               ) : (
                 activeGroup !== "all" && activeGroup !== "bagus" && (
-                  <button
-                    type="button"
-                    disabled={saving}
+                  <button type="button" disabled={saving}
                     onClick={() => { if (window.confirm(`Tolak semua foto yang BELUM DIPUTUSKAN di grup "${GROUP_LABELS[activeGroup]}"?`)) void runBulkAction({ group: activeGroup, status: "reject", onlyUndecided: true }); }}
-                    style={{ borderRadius: "2px", border: "1px solid rgba(185,99,60,0.4)", background: "rgba(185,99,60,0.08)", color: "var(--rust)", padding: "2px 8px" }}
-                  >
+                    style={{ borderRadius: "1px", border: "1px solid rgba(185,99,60,0.4)", background: "rgba(185,99,60,0.08)", color: "#E57A50", padding: "2px 8px" }}>
                     Tolak Sisa Grup {GROUP_LABELS[activeGroup]}
                   </button>
                 )
@@ -888,37 +951,32 @@ export function ReviewWorkspace({
           </div>
 
           {errorMsg && (
-            <div className="mx-4 mt-3 flex items-center justify-between rounded-[2px] px-3 py-2 text-xs font-mono" style={{ border: "1px solid rgba(185,99,60,0.5)", background: "rgba(185,99,60,0.08)", color: "var(--rust)" }}>
+            <div className="mx-4 mt-3 flex items-center justify-between px-3 py-2 text-xs font-mono"
+              style={{ border: "1px solid rgba(185,99,60,0.5)", background: "rgba(185,99,60,0.08)", color: "#E57A50", borderRadius: "1px" }}>
               <span>{errorMsg}</span>
-              <button type="button" onClick={() => setErrorMsg(null)}>
-                <X className="h-3.5 w-3.5" />
-              </button>
+              <button type="button" onClick={() => setErrorMsg(null)}><X className="h-3.5 w-3.5" /></button>
             </div>
           )}
 
           {/* ── Scrollable Contact Sheet Grid ──────────────────────────────── */}
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="min-h-0 flex-1 overflow-y-auto p-3">
             {loading && items.length === 0 ? (
-              <div className="py-20 text-center font-mono text-xs" style={{ color: "rgba(180,154,98,0.4)" }}>
+              <div className="py-20 text-center" style={{ fontFamily: "var(--font-display, 'Bungee')", fontSize: "10px", letterSpacing: "0.2em", color: "rgba(180,154,98,0.3)" }}>
                 MEMUAT CONTACT SHEET...
               </div>
             ) : items.length === 0 ? (
-              <div className="py-16 text-center rounded-[3px]" style={{ border: "1px solid rgba(140,117,68,0.2)", background: "rgba(255,255,255,0.02)" }}>
-                <p className="text-sm font-mono" style={{ color: "rgba(220,210,185,0.6)" }}>Tidak ada foto yang cocok.</p>
-                <button
-                  type="button"
+              <div className="py-16 text-center" style={{ border: "1px solid rgba(140,117,68,0.2)", background: "rgba(255,255,255,0.01)" }}>
+                <p className="text-sm font-mono" style={{ color: "rgba(180,154,98,0.6)" }}>Tidak ada foto yang cocok.</p>
+                <button type="button"
                   onClick={() => { setActiveGroup("all"); setDecisionFilter("all"); setSpecialFilter("all"); setMinStars(0); setColorFilter("all"); setSearchQuery(""); setPage(1); }}
                   className="mt-3 px-3 py-1.5 font-mono text-[11px] transition-all"
-                  style={{ borderRadius: "2px", border: "1px solid rgba(140,117,68,0.3)", color: "var(--brass)", background: "transparent" }}
-                  onMouseEnter={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(229,185,94,0.6)")}
-                  onMouseLeave={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(140,117,68,0.3)")}
-                >
+                  style={{ borderRadius: "1px", border: "1px solid rgba(140,117,68,0.3)", color: "#E5B95E", background: "transparent" }}>
                   Reset Semua Filter
                 </button>
               </div>
             ) : (
               <>
-                <div className={`grid gap-3 ${gridColsClass}`}>
+                <div className={`grid gap-2.5 ${gridColsClass}`}>
                   {items.map((item, idx) => {
                     const isFocused = idx === focusedIndex;
                     const isSelected = selectedIds.has(item.id);
@@ -930,6 +988,7 @@ export function ReviewWorkspace({
                     const zoomScale = face ? Math.max(2.0, Math.min(4.2, 0.7 / Math.max(face.w, face.h, 0.16))) : 1.7;
                     const colorObj = COLOR_LABELS.find((c) => c.id === item.decision.colorLabel);
                     const stars = item.decision.starRating ?? 0;
+                    const catColor = CATEGORY_HEX[item.effectiveCategory] ?? "#E5B95E";
 
                     return (
                       <div
@@ -939,18 +998,32 @@ export function ReviewWorkspace({
                         onDoubleClick={() => setLoupePhotoId(item.id)}
                         className="group cursor-pointer overflow-hidden transition-all"
                         style={{
-                          borderRadius: "2px",
+                          /* Film-strip frame: thick outer border, inner inset highlight */
                           border: isFocused
-                            ? "1px solid var(--brass)"
+                            ? "2px solid #E5B95E"
                             : isSelected
-                              ? "1px solid rgba(220,210,185,0.5)"
-                              : "1px solid rgba(140,117,68,0.2)",
-                          background: "#11100F",
-                          boxShadow: isFocused ? "0 0 0 1px rgba(229,185,94,0.3), 0 0 12px rgba(229,185,94,0.08)" : "none",
+                              ? "2px solid rgba(229,185,94,0.5)"
+                              : "2px solid rgba(60,55,40,0.9)",
+                          background: "#080908",
+                          boxShadow: isFocused
+                            ? "0 0 0 1px rgba(229,185,94,0.2), 0 0 20px rgba(229,185,94,0.12), inset 0 0 0 1px rgba(229,185,94,0.1)"
+                            : item.decision.status === "reject"
+                              ? "none"
+                              : "inset 0 0 0 1px rgba(255,250,220,0.04)",
+                          transform: isFocused ? "scale(1.015)" : "none",
+                          borderRadius: "0",
                         }}
                       >
+                        {/* Sprocket-hole top bar — vintage film strip */}
+                        <div style={{
+                          height: "7px",
+                          background: "repeating-linear-gradient(90deg, #0D0F0A 0px, #0D0F0A 6px, #1A1C14 6px, #1A1C14 10px, #0D0F0A 10px, #0D0F0A 14px)",
+                          borderBottom: "1px solid rgba(60,55,40,0.8)",
+                        }} />
+
                         {/* Thumbnail */}
-                        <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#0A0908]">
+                        <div className="relative overflow-hidden bg-[#050604]"
+                          style={{ aspectRatio: "4/3" }}>
                           {item.thumbUrl ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
@@ -958,45 +1031,58 @@ export function ReviewWorkspace({
                               alt={item.filename}
                               loading="lazy"
                               style={faceCropGrid ? { objectPosition: `${cxPct}% ${cyPct}%`, transform: `scale(${zoomScale})`, transformOrigin: `${cxPct}% ${cyPct}%` } : undefined}
-                              className={`h-full w-full object-cover transition duration-150 ${item.decision.status === "reject" ? "opacity-35 grayscale-[50%]" : ""}`}
+                              className={`h-full w-full object-cover transition duration-150 ${item.decision.status === "reject" ? "opacity-30 grayscale-[70%]" : ""}`}
                             />
                           ) : (
-                            <div className="flex h-full items-center justify-center font-mono text-[10px]" style={{ color: "rgba(180,154,98,0.4)" }}>
-                              {isError ? "GAGAL DEKODE" : "MEMPROSES..."}
+                            <div className="flex h-full items-center justify-center" style={{ fontFamily: "var(--font-mono)", fontSize: "10px", color: "rgba(180,154,98,0.3)" }}>
+                              {isError ? "GAGAL" : "PROSES..."}
                             </div>
                           )}
+
+                          {/* Film grain overlay on photo */}
+                          <div className="absolute inset-0 pointer-events-none" style={{
+                            background: "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 80 80' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.04'/%3E%3C/svg%3E\")",
+                            mixBlendMode: "overlay",
+                            opacity: 0.6,
+                          }} />
+
+                          {/* Vignette on photo */}
+                          <div className="absolute inset-0 pointer-events-none" style={{
+                            background: "radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,0.5) 100%)",
+                          }} />
 
                           {/* Multi-select checkbox */}
                           <button
                             type="button"
                             onClick={(e) => handleCardSelectToggle(e, idx, item.id)}
                             aria-label={`Pilih ${item.filename}`}
-                            className="absolute left-2 top-2 flex h-4 w-4 items-center justify-center transition"
+                            className="absolute left-1.5 top-1.5 flex h-4 w-4 items-center justify-center transition"
                             style={{
-                              borderRadius: "2px",
-                              border: isSelected ? "1px solid var(--brass)" : "1px solid rgba(255,255,255,0.4)",
-                              background: isSelected ? "var(--brass)" : "rgba(0,0,0,0.5)",
-                              color: isSelected ? "#11100F" : "transparent",
-                              opacity: isSelected ? 1 : undefined,
+                              border: isSelected ? "1px solid #E5B95E" : "1px solid rgba(255,255,255,0.3)",
+                              background: isSelected ? "#E5B95E" : "rgba(0,0,0,0.6)",
+                              color: isSelected ? "#0D0F0A" : "transparent",
                             }}
                           >
-                            <Check className="h-3 w-3" />
+                            <Check className="h-2.5 w-2.5" />
                           </button>
 
                           {/* Badges top-right */}
                           <div className="absolute right-1.5 top-1.5 flex flex-wrap justify-end gap-1">
                             {item.eyesClosed && (
-                              <span className="inline-flex items-center gap-0.5 px-1 py-0.5 font-mono text-[8px] font-bold" style={{ borderRadius: "2px", background: "var(--rust)", color: "white" }}>
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5"
+                                style={{ fontFamily: "var(--font-display, 'Bungee')", fontSize: "7px", letterSpacing: "0.1em", background: "#B9633C", color: "white" }}>
                                 <EyeOff className="h-2.5 w-2.5" /> KEDIP
                               </span>
                             )}
                             {item.decision.status === "keep" && (
-                              <span className="px-1.5 py-0.5 font-mono text-[8px] font-bold" style={{ borderRadius: "2px", background: "var(--teal)", color: "white" }}>
+                              <span className="px-1.5 py-0.5"
+                                style={{ fontFamily: "var(--font-display, 'Bungee')", fontSize: "7px", letterSpacing: "0.1em", background: "#4D817E", color: "white" }}>
                                 SIMPAN
                               </span>
                             )}
                             {item.decision.status === "reject" && (
-                              <span className="px-1.5 py-0.5 font-mono text-[8px] font-bold" style={{ borderRadius: "2px", background: "var(--rust)", color: "white" }}>
+                              <span className="px-1.5 py-0.5"
+                                style={{ fontFamily: "var(--font-display, 'Bungee')", fontSize: "7px", letterSpacing: "0.1em", background: "#7a3220", color: "#E57A50", border: "1px solid rgba(185,99,60,0.5)" }}>
                                 TOLAK
                               </span>
                             )}
@@ -1007,12 +1093,13 @@ export function ReviewWorkspace({
                             <button
                               type="button"
                               onClick={(e) => { e.stopPropagation(); setSurveyClusterId(item.clusterId!); }}
-                              className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 font-mono text-[8px] font-medium backdrop-blur-sm transition-all"
+                              className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 backdrop-blur-sm transition-all"
                               style={{
-                                borderRadius: "2px",
-                                background: item.isClusterPick ? "rgba(77,129,126,0.9)" : "rgba(0,0,0,0.75)",
-                                color: item.isClusterPick ? "white" : "rgba(220,210,185,0.8)",
-                                border: item.isClusterPick ? "1px solid var(--teal)" : "1px solid rgba(140,117,68,0.3)",
+                                fontFamily: "var(--font-mono)", fontSize: "8px", fontWeight: 700,
+                                background: item.isClusterPick ? "rgba(77,129,126,0.92)" : "rgba(10,10,8,0.85)",
+                                color: item.isClusterPick ? "white" : "rgba(180,154,98,0.9)",
+                                border: item.isClusterPick ? "1px solid #4D817E" : "1px solid rgba(140,117,68,0.4)",
+                                boxShadow: item.isClusterPick ? "0 0 10px rgba(77,129,126,0.4)" : "none",
                               }}
                               title="Klik untuk buka Survey Mode"
                             >
@@ -1022,28 +1109,36 @@ export function ReviewWorkspace({
                           )}
                         </div>
 
+                        {/* Sprocket-hole bottom bar */}
+                        <div style={{
+                          height: "7px",
+                          background: "repeating-linear-gradient(90deg, #0D0F0A 0px, #0D0F0A 6px, #1A1C14 6px, #1A1C14 10px, #0D0F0A 10px, #0D0F0A 14px)",
+                          borderTop: "1px solid rgba(60,55,40,0.8)",
+                        }} />
+
                         {/* Card footer */}
-                        <div className="px-2.5 py-2" style={{ background: "#0D0E0A" }}>
-                          <div className="flex items-center justify-between gap-1.5">
-                            <p className="truncate font-mono text-[10px] font-medium" style={{ color: "rgba(220,210,185,0.8)" }}>
+                        <div className="px-2 py-1.5" style={{ background: "#0A0B08", borderTop: "1px solid rgba(50,45,30,0.6)" }}>
+                          <div className="flex items-center justify-between gap-1">
+                            <p className="truncate font-mono text-[9px] font-medium" style={{ color: "rgba(200,190,160,0.75)" }}>
                               {item.filename}
                             </p>
                             <div className="flex shrink-0 items-center gap-1">
-                              {colorObj && <span className="h-2 w-2 rounded-full" style={{ backgroundColor: colorObj.hex }} />}
+                              {colorObj && (
+                                <span className="h-2 w-2" style={{ backgroundColor: colorObj.hex, boxShadow: `0 0 4px ${colorObj.hex}80` }} />
+                              )}
                               {stars > 0 && (
-                                <span className="inline-flex items-center font-mono text-[9px]" style={{ color: "var(--brass)" }}>
-                                  <Star className="mr-0.5 h-2.5 w-2.5 fill-[var(--brass)]" />{stars}
+                                <span className="inline-flex items-center font-mono text-[8px]" style={{ color: "#E5B95E" }}>
+                                  <Star className="mr-0.5 h-2 w-2 fill-[#E5B95E]" />{stars}
                                 </span>
                               )}
                             </div>
                           </div>
-
-                          <div className="mt-0.5 flex items-center justify-between gap-1 font-mono text-[9px]">
-                            <span style={{ color: isPending ? "rgba(140,117,68,0.45)" : isError ? "var(--rust)" : CATEGORY_HEX[item.effectiveCategory] ?? "rgba(180,154,98,0.55)" }}>
-                              {isPending ? "MENUNGGU" : isError ? "GAGAL" : (GROUP_LABELS[item.effectiveCategory as GroupKey] ?? item.effectiveCategory).toUpperCase()}
+                          <div className="mt-0.5 flex items-center justify-between gap-1 font-mono text-[8px]">
+                            <span style={{ color: isPending ? "rgba(140,117,68,0.4)" : isError ? "#E57A50" : catColor, fontWeight: 700, letterSpacing: "0.08em" }}>
+                              {isPending ? "PROSES" : isError ? "GAGAL" : (GROUP_LABELS[item.effectiveCategory as GroupKey] ?? item.effectiveCategory).toUpperCase()}
                             </span>
-                            <span className="truncate" style={{ color: "rgba(140,117,68,0.6)" }}>
-                              {item.exifSummary || (item.qualityScore ? `Skor ${item.qualityScore.toFixed(0)}` : "")}
+                            <span className="truncate" style={{ color: "rgba(120,110,80,0.8)" }}>
+                              {item.exifSummary || (item.qualityScore ? `${item.qualityScore.toFixed(0)}` : "")}
                             </span>
                           </div>
                         </div>
@@ -1055,12 +1150,10 @@ export function ReviewWorkspace({
                 {/* Pagination */}
                 {totalPages > 1 && (
                   <div className="mt-5 flex items-center justify-center gap-3 font-mono text-xs">
-                    <button
-                      type="button"
-                      disabled={page <= 1}
+                    <button type="button" disabled={page <= 1}
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
                       className="px-3 py-1 transition-all disabled:opacity-30"
-                      style={{ borderRadius: "2px", border: "1px solid rgba(140,117,68,0.3)", color: "var(--brass)", background: "transparent" }}
+                      style={{ border: "1px solid rgba(140,117,68,0.3)", color: "#E5B95E", background: "linear-gradient(180deg,#1A1C17 0%,#141610 100%)", boxShadow: "inset 0 1px 0 rgba(229,185,94,0.08)" }}
                       onMouseEnter={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(229,185,94,0.6)")}
                       onMouseLeave={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(140,117,68,0.3)")}
                     >
@@ -1069,12 +1162,10 @@ export function ReviewWorkspace({
                     <span style={{ color: "rgba(180,154,98,0.5)", fontFamily: "var(--font-mono)" }}>
                       {page} / {totalPages}
                     </span>
-                    <button
-                      type="button"
-                      disabled={page >= totalPages}
+                    <button type="button" disabled={page >= totalPages}
                       onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                       className="px-3 py-1 transition-all disabled:opacity-30"
-                      style={{ borderRadius: "2px", border: "1px solid rgba(140,117,68,0.3)", color: "var(--brass)", background: "transparent" }}
+                      style={{ border: "1px solid rgba(140,117,68,0.3)", color: "#E5B95E", background: "linear-gradient(180deg,#1A1C17 0%,#141610 100%)", boxShadow: "inset 0 1px 0 rgba(229,185,94,0.08)" }}
                       onMouseEnter={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(229,185,94,0.6)")}
                       onMouseLeave={e => ((e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(140,117,68,0.3)")}
                     >
@@ -1087,41 +1178,72 @@ export function ReviewWorkspace({
           </div>
         </section>
 
-        {/* RIGHT PERSISTENT INSPECTOR — Atomic Age Fallout */}
+        {/* ═══════════════════════════════════════════════════════════════════
+            RIGHT PERSISTENT INSPECTOR — PIP-Boy diagnostics panel
+            ═══════════════════════════════════════════════════════════════════ */}
         <aside
-          className={`${mobileInspectorOpen ? "fixed inset-y-[53px] right-0 z-40 w-[340px] shadow-2xl" : "hidden xl:flex"} flex-col overflow-y-auto p-4`}
-          style={{ borderLeft: "1px solid rgba(180,154,98,0.18)", background: "linear-gradient(180deg,#1A1C17 0%,#161812 100%)" }}
+          className={`${mobileInspectorOpen ? "fixed inset-y-[53px] right-0 z-40 w-[344px] shadow-2xl" : "hidden xl:flex"} flex-col overflow-y-auto p-3.5`}
+          style={{
+            borderLeft: "1px solid rgba(180,154,98,0.22)",
+            background: SIDEBAR_BG,
+            boxShadow: "inset 1px 0 0 rgba(0,0,0,0.5)",
+          }}
         >
-          {mobileInspectorOpen && (
-            <div className="mb-3 flex items-center justify-between xl:hidden">
-              <span className="ws-label">Inspektor Foto</span>
-              <button type="button" onClick={() => setMobileInspectorOpen(false)}>
+          {/* Panel header */}
+          <div className="mb-3 flex items-center gap-2 pb-2" style={{ borderBottom: "1px solid rgba(229,185,94,0.2)" }}>
+            <span style={{ color: "rgba(185,99,60,0.8)", fontFamily: "monospace", fontSize: "10px" }}>▸</span>
+            <span style={RAIL_HEADER}>Inspektor</span>
+            <div className="flex-1" style={{ height: "1px", background: "linear-gradient(90deg, rgba(229,185,94,0.3), transparent)" }} />
+            {mobileInspectorOpen && (
+              <button type="button" onClick={() => setMobileInspectorOpen(false)} className="xl:hidden">
                 <X className="h-4 w-4" style={{ color: "rgba(180,154,98,0.5)" }} />
               </button>
-            </div>
-          )}
+            )}
+          </div>
 
           {focusedDetail ? (
-            <div className="space-y-4">
+            <div className="space-y-3.5">
+              {/* Photo preview in film frame */}
               <div
                 onClick={() => setLoupePhotoId(focusedDetail.id)}
-                className="group relative aspect-[4/3] w-full cursor-zoom-in overflow-hidden bg-[#0A0908]"
-                style={{ borderRadius: "2px", border: "1px solid rgba(140,117,68,0.25)" }}
+                className="group relative w-full cursor-zoom-in overflow-hidden"
+                style={{
+                  background: "#050604",
+                  border: "2px solid rgba(60,55,40,0.9)",
+                  boxShadow: "inset 0 0 0 1px rgba(255,250,220,0.04)",
+                }}
               >
-                {(focusedDetail.thumbUrl ?? focusedDetail.originalUrl) && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={focusedDetail.thumbUrl ?? focusedDetail.originalUrl} alt={focusedDetail.filename} className="h-full w-full object-contain" />
-                )}
-                <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 font-mono text-[9px] opacity-70 group-hover:opacity-100" style={{ borderRadius: "2px", background: "rgba(0,0,0,0.75)", color: "var(--brass)" }}>
-                  Space = Loupe 1:1
-                </span>
+                {/* Sprocket top */}
+                <div style={{
+                  height: "6px",
+                  background: "repeating-linear-gradient(90deg, #0D0F0A 0px, #0D0F0A 6px, #1A1C14 6px, #1A1C14 10px, #0D0F0A 10px, #0D0F0A 14px)",
+                }} />
+                <div className="relative aspect-[4/3]">
+                  {(focusedDetail.thumbUrl ?? focusedDetail.originalUrl) && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={focusedDetail.thumbUrl ?? focusedDetail.originalUrl} alt={focusedDetail.filename} className="h-full w-full object-contain" />
+                  )}
+                  {/* Vignette */}
+                  <div className="absolute inset-0 pointer-events-none" style={{
+                    background: "radial-gradient(ellipse at 50% 50%, transparent 60%, rgba(0,0,0,0.45) 100%)",
+                  }} />
+                  <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 opacity-70 group-hover:opacity-100 transition-opacity"
+                    style={{ fontFamily: "var(--font-mono)", fontSize: "8px", background: "rgba(0,0,0,0.8)", color: "#E5B95E", border: "1px solid rgba(229,185,94,0.25)" }}>
+                    SPACE = LOUPE 1:1
+                  </span>
+                </div>
+                {/* Sprocket bottom */}
+                <div style={{
+                  height: "6px",
+                  background: "repeating-linear-gradient(90deg, #0D0F0A 0px, #0D0F0A 6px, #1A1C14 6px, #1A1C14 10px, #0D0F0A 10px, #0D0F0A 14px)",
+                }} />
               </div>
 
               <div>
-                <h3 className="truncate font-mono text-xs font-medium" style={{ color: "rgba(220,210,185,0.9)" }}>
+                <h3 className="truncate" style={{ fontFamily: "var(--font-display, 'Bungee')", fontSize: "11px", letterSpacing: "0.06em", color: "#E5B95E", textShadow: "0 0 8px rgba(229,185,94,0.3)" }}>
                   {focusedDetail.filename}
                 </h3>
-                <p className="mt-0.5 font-mono text-[10px]" style={{ color: "rgba(180,154,98,0.5)" }}>
+                <p className="mt-0.5" style={{ fontFamily: "var(--font-mono)", fontSize: "9px", color: "rgba(180,154,98,0.55)", letterSpacing: "0.04em" }}>
                   {focusedDetail.width}×{focusedDetail.height}
                   {focusedDetail.exifSummary ? ` · ${focusedDetail.exifSummary}` : ""}
                 </p>
@@ -1135,30 +1257,42 @@ export function ReviewWorkspace({
               />
             </div>
           ) : (
-            <div className="flex h-full items-center justify-center text-center font-mono text-[11px]" style={{ color: "rgba(140,117,68,0.4)" }}>
-              Pilih foto di Contact Sheet untuk melihat histogram, deteksi wajah, dan diagnostik AI.
+            <div className="flex h-full items-center justify-center text-center px-4" style={{ fontFamily: "var(--font-mono)", fontSize: "10px", color: "rgba(140,117,68,0.45)", letterSpacing: "0.05em" }}>
+              PILIH FOTO DI CONTACT SHEET UNTUK MELIHAT HISTOGRAM, DETEKSI WAJAH, DAN DIAGNOSTIK AI.
             </div>
           )}
         </aside>
       </div>
 
-      {/* Bottom Keyboard Velocity Status Bar — Atomic Age Fallout */}
+      {/* ═══════════════════════════════════════════════════════════════════
+          Bottom Keyboard Status Bar — Fallout terminal strip
+          ═══════════════════════════════════════════════════════════════════ */}
       <footer
-        className="flex flex-wrap items-center justify-between gap-2 px-4 py-1.5 font-mono text-[10px]"
-        style={{ borderTop: "1px solid rgba(180,154,98,0.18)", background: "#11100F", color: "rgba(140,117,68,0.55)" }}
+        className="flex flex-wrap items-center justify-between gap-2 px-4 py-1.5"
+        style={{
+          borderTop: "1px solid rgba(229,185,94,0.25)",
+          background: "linear-gradient(180deg,#0D0F0A 0%,#080908 100%)",
+          boxShadow: "inset 0 1px 0 rgba(229,185,94,0.06)",
+        }}
       >
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5" style={{ fontFamily: "var(--font-mono)", fontSize: "9px", letterSpacing: "0.04em", color: "rgba(140,117,68,0.6)" }}>
           {["[K/P] Simpan","[R/X] Tolak","[1–5] Bintang","[6–9] Warna","[N] Survey Burst","[F] Zoom Wajah","[C] A/B","[Space] Loupe 1:1","[Ctrl+Z] Undo"].map(k => (
-            <span key={k} style={{ color: "rgba(140,117,68,0.5)" }}>{k}</span>
+            <span key={k}>{k}</span>
           ))}
         </div>
         <button
           type="button"
           onClick={onGoToExport}
-          className="inline-flex items-center gap-1 transition-opacity hover:opacity-80"
-          style={{ color: "var(--rust)", fontFamily: "var(--font-mono)" }}
+          className="inline-flex items-center gap-1 transition-all hover:brightness-125"
+          style={{
+            fontFamily: "var(--font-display, 'Bungee')",
+            fontSize: "9px",
+            letterSpacing: "0.12em",
+            color: "#E57A50",
+            textShadow: "0 0 8px rgba(229,122,80,0.4)",
+          }}
         >
-          Ekspor Lightroom (.xmp) <ArrowRight className="h-3 w-3" />
+          EKSPOR LIGHTROOM (.XMP) <ArrowRight className="h-3 w-3" />
         </button>
       </footer>
 
