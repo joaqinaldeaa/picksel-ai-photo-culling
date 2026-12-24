@@ -16,9 +16,9 @@ export default function AboutPage() {
       <section className="border-t border-[var(--border-warm)] bg-white py-20">
         <div className="max-w-3xl mx-auto px-5 space-y-6 text-[var(--ink-muted)] leading-relaxed">
           <p>
-            Picksel started as a question: how much of a photographer's culling work is genuinely
+            Picksel started as a question: how much of a photographer&apos;s culling work is genuinely
             creative, and how much is just eliminating the technically obvious? Blur, overexposure,
-            missed focus — these don't require taste to identify. They require patience.
+            missed focus — these don&apos;t require taste to identify. They require patience.
           </p>
           <p>
             The project trained an ensemble of machine learning models on KonIQ-10k, an academic
