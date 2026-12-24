@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -39,15 +39,6 @@ const HOW_STEPS = [
 
 export default function HomePage() {
   const [hoveredId, setHoveredId] = useState<number | null>(null);
-  const [revealed, setRevealed] = useState(false);
-  const heroRef = useRef<HTMLDivElement>(null);
-
-  // Stagger-reveal hero on mount (scroll-reveal for the rest is handled
-  // globally by RevealProvider, which re-scans on every route change).
-  useEffect(() => {
-    const timer = setTimeout(() => setRevealed(true), 80);
-    return () => clearTimeout(timer);
-  }, []);
 
   const hovered = hoveredId !== null ? DEMO_FRAMES.find((f) => f.id === hoveredId) : null;
 
@@ -56,12 +47,11 @@ export default function HomePage() {
 
       {/* ── HERO ────────────────────────────────────────────────────────────── */}
       <section
-        ref={heroRef}
         className="max-w-7xl mx-auto px-5 pt-10 pb-20 md:pt-16 md:pb-28
                    grid md:grid-cols-[1fr_1.1fr] gap-10 items-center"
       >
         {/* Left: editorial text */}
-        <div className={`transition-all duration-700 ${revealed ? "opacity-100 translate-y-0" : "opacity-0 translate-y-6"}`}>
+        <div className="hero-text">
           <p className="section-label mb-6">AI Photo Culling</p>
 
           <h1
@@ -98,9 +88,7 @@ export default function HomePage() {
         </div>
 
         {/* Right: interactive contact sheet */}
-        <div
-          className={`relative transition-all duration-700 delay-150 ${revealed ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"}`}
-        >
+        <div className="hero-sheet relative">
           {/* Demo label */}
           <div className="absolute -top-5 right-0 film-meta opacity-60 z-10">
             Demonstration · hover to inspect
@@ -114,7 +102,7 @@ export default function HomePage() {
             {DEMO_FRAMES.slice(0, 12).map((frame, i) => (
               <div
                 key={frame.id}
-                className={`contact-sheet-frame aspect-[4/3] ${revealed ? "hero-frame" : "opacity-0"}`}
+                className="contact-sheet-frame aspect-[4/3] hero-frame"
                 style={{ animationDelay: `${120 + i * 55}ms` }}
                 onMouseEnter={() => setHoveredId(frame.id)}
                 onMouseLeave={() => setHoveredId(null)}
