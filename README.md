@@ -9,16 +9,16 @@
 [Open Original Training Notebook](https://colab.research.google.com/drive/12Q553DNadwHNBM_4hMfrsBGzrZP9i-1q?usp=sharing)
 
 **Verified Dataset, Training & Algorithm Report:**
-[Read Dataset, Training & Algorithm Report](docs/reports/DATASET_TRAINING_ALGORITHM_REPORT.md)
+[Read Dataset, Training & Algorithm Report](docs/DATASET_AND_TRAINING_REPORT.md)
 
 **UI/UX Design Process (Lo-Fi → Hi-Fi):**
 [View UI/UX Design Process](docs/design/UI_UX_DESIGN_PROCESS.md)
 
 **AI Algorithm Flow & Technical Spec:**
-[Read AI Algorithm Flow](docs/technical/AI_ALGORITHM_FLOW.md)
+[Read AI Algorithm Flow](docs/AI_ALGORITHM_AND_WORKFLOW.md)
 
 **System Architecture:**
-[View System Architecture](docs/architecture/SYSTEM_ARCHITECTURE.md)
+[View System Architecture](docs/SYSTEM_ARCHITECTURE.md)
 
 Picksel is a 100% local, professional-grade AI-assisted photo culling web application built for professional photographers to complete first-pass selection faster while reducing decision fatigue and preserving full creative control.
 

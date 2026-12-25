@@ -94,7 +94,7 @@ export default function EthicsPage() {
           Laporan lengkap sumber dataset, checksum MD5/SHA-256, kurva & tabel hasil training 5 algoritma,
           confusion matrix, serta audit bias subgrup tersedia terbuka di repositori GitHub:{" "}
           <a
-            href="https://github.com/zee-312/Picksel/blob/main/docs/ML_TRAINING_AND_DATASET.md"
+            href="https://github.com/joaqinaldeaa/picksel-ai-photo-culling/blob/main/docs/ML_TRAINING_AND_DATASET.md"
             target="_blank"
             rel="noreferrer"
             className="font-mono text-vermilion-600 underline"

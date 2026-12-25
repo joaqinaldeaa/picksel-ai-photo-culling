@@ -215,14 +215,24 @@ The FastAPI engine loads the full `best_model.joblib` (EnsembleMultiLabel) on st
 
 | Endpoint | Method | Description |
 |---|---|---|
-| `/health` | GET | Returns engine status and model version |
-| `/sessions` | GET | List all sessions |
-| `/sessions` | POST | Create a new session |
-| `/sessions/{id}/ingest` | POST | Upload photos to a session |
-| `/sessions/{id}/start` | POST | Start analysis |
-| `/sessions/{id}/groups` | GET | Get groups and decisions |
-| `/sessions/{id}/groups/{gid}/decision` | PUT | Set keep/reject decision |
-| `/sessions/{id}/export` | GET | Export ZIP/CSV/XMP |
+| `/health` | GET | Engine status and active model version |
+| `/sessions` | GET | List all sessions (limit 30) |
+| `/sessions` | POST | Create a new session (optional settings payload) |
+| `/sessions/{id}` | GET | Get session detail |
+| `/sessions/{id}` | DELETE | Delete session and its stored files |
+| `/sessions/{id}/photos` | POST | Streamed multi-photo upload (RAW/HEIC/WebP/JPG/PNG) |
+| `/sessions/{id}/analyze` | POST | Start background analysis job (`?force=true` to rerun) |
+| `/sessions/{id}/progress` | GET | Poll analysis status, percent, recent thumbnails |
+| `/sessions/{id}/groups` | GET | Group category counts (`bagus`, `blur`, …) |
+| `/sessions/{id}/photos` | GET | Paginated photo list with filters (group, decision, stars, color, search, sort) |
+| `/photos/{photo_id}` | GET | Full photo detail (features, scores, explanation) |
+| `/photos/{photo_id}/thumb` | GET | Cached thumbnail JPEG |
+| `/photos/{photo_id}/original` | GET | Stream original (RAW/HEIC converted to cached JPEG preview) |
+| `/photos/{photo_id}/decision` | PATCH | Set keep/reject/undecided, star rating, color label, override |
+| `/sessions/{id}/decisions/bulk` | POST | Bulk decision apply (by photoIds or group) |
+| `/sessions/{id}/settings` | PUT | Update thresholds/preset/mode and trigger vectorized instant re-analysis from stored features |
+| `/sessions/{id}/export` | GET | Streaming ZIP export (kept originals + XMP + CSV) |
+| `/sessions/{id}/export-xmp` | GET | Ultra-light XMP-only ZIP for Lightroom/Capture One |
 
 Session state is stored in SQLite using WAL (Write-Ahead Logging) mode for concurrent read performance.
 
