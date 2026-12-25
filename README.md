@@ -1,10 +1,10 @@
 # Picksel — AI-Assisted Photo Culling for Photographers
 
-> **Live Web App (Vercel):** https://picksel.vercel.app
-> **Verified Dataset, Training & Algorithm Report:** [docs/ML_TRAINING_AND_DATASET.md](docs/ML_TRAINING_AND_DATASET.md)
-> **UI/UX Design Process (Lo-Fi → Hi-Fi):** [docs/design/DESIGN_PROCESS.md](docs/design/DESIGN_PROCESS.md)
-> **AI Algorithm Flow & Technical Spec:** [docs/ai_algorithm_flow.md](docs/ai_algorithm_flow.md)
-> **System Architecture:** [docs/architecture.md](docs/architecture.md)
+> **Live Web App (Vercel):** https://picksel-tau.vercel.app/
+> **Verified Dataset, Training & Algorithm Report:** [docs/reports/DATASET_TRAINING_ALGORITHM_REPORT.md](docs/reports/DATASET_TRAINING_ALGORITHM_REPORT.md)
+> **UI/UX Design Process (Lo-Fi → Hi-Fi):** [docs/design/UI_UX_DESIGN_PROCESS.md](docs/design/UI_UX_DESIGN_PROCESS.md)
+> **AI Algorithm Flow & Technical Spec:** [docs/technical/AI_ALGORITHM_FLOW.md](docs/technical/AI_ALGORITHM_FLOW.md)
+> **System Architecture:** [docs/architecture/SYSTEM_ARCHITECTURE.md](docs/architecture/SYSTEM_ARCHITECTURE.md)
 
 Picksel is a 100% local, professional-grade AI-assisted photo culling web application built for professional photographers to complete first-pass selection faster while reducing decision fatigue and preserving full creative control.
 
@@ -64,8 +64,8 @@ Label `1` / `0` per foto ditentukan dari **indikator terukur resmi KonIQ-10k + a
 | `blur` | `sharpness ≤ kuantil-12%` **dan** `MOS ≤ 3,35`, **atau** varian Laplacian subjek `< 65` **dan** `MOS ≤ 3,10` |
 | `off_center` | jarak subjek dari pusat bingkai `subject_offset_center ≥ 0,27` (murni CV, tanpa MOS)  |
 | `poor_quality` | `MOS ≤ kuantil-12%`, **atau** `quality_factor ≤ 68` **dan** `MOS ≤ 2,9`, **atau** noise `> 10,5` **dan** `MOS ≤ 3,0` |
-| `overexposed` | `brightness ≥ kuantil-92%`, **atau** highlight terpotong `≥ 14%`, **atau** luminansi rata-rata `₉� 195` **dan** highlight terpotong `₉� 4%` |
-| `underexposed` | `brightness ≤ kuantil-10%`, **atau** luminansi rata-rata `₉� 62` **dan** piksel gelap `≥ 45%` |
+| `overexposed` | `brightness ≥ kuantil-92%`, **atau** highlight terpotong `≥ 14%`, **atau** luminansi rata-rata `≥ 195` **dan** highlight terpotong `≥ 4%` |
+| `underexposed` | `brightness ≤ kuantil-10%`, **atau** luminansi rata-rata `≤ 62` **dan** piksel gelap `≥ 45%` |
 
 ---
 
@@ -82,7 +82,7 @@ We ran the identical pipeline (same seed 42, same 24 features, same 5-algorithm 
 | Ensemble Test Overall Accuracy | 96,67% | **96,98% (+0,31 pp)** |
 | Ensemble Test Exact-Match | 84,97% | **85,65% (+0,68 pp)** |
 | Ensemble Test Macro-F1 | 92,77% | 89,60% |
-| Per-class F1 range (test) | 73,7–100% (rentang lebar, test kecil) | 60,9–99,3% (**5,4�Ww lebih banyak sampel** → estimasi jauh lebih dapat dipercaya) |
+| Per-class F1 range (test) | 73,7–100% (rentang lebar, test kecil) | 60,9–99,3% (**5,4× lebih banyak sampel** → estimasi jauh lebih dapat dipercaya) |
 
 **Interpretasi jujur:** akurasi & exact-match naik, tetapi Macro-F1 turun ~3 poin — **bukan karena model memburuk**, melainkan karena test set 2k terlalu kecil dan bias (kelas minoritas seperti `off_center` hanya 7 sampel menghasilkan F1 100% yang menyesatkan; kuantil label juga dihitung dari sampel, bukan populasi). Dengan 10.073 foto, setiap angka evaluasi dihitung dari distribusi yang 5× lebih besar dan kuantil label diambil dari populasi penuh — inilah angka yang kami laporkan dan audit-able di [`docs/ML_TRAINING_AND_DATASET.md`](docs/ML_TRAINING_AND_DATASET.md).
 
