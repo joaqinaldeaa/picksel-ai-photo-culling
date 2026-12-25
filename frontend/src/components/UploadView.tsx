@@ -340,7 +340,10 @@ export function UploadView({
               <div className="space-y-5 p-5">
                 {/* 1. Shoot Preset */}
                 <div className="space-y-2.5">
-                  <span className="stencil text-[var(--ink-muted)]">1. Jenis Pemotretan (Preset AI)</span>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="stencil text-[var(--ink-muted)]">1. Jenis Pemotretan (Preset AI)</span>
+                    <span className="font-mono text-[9px] text-[var(--ink-muted)] opacity-60">mempengaruhi threshold deteksi</span>
+                  </div>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {(Object.keys(SHOOT_PRESETS) as Array<Exclude<ShootPreset, "custom">>).map((key) => {
                       const p = SHOOT_PRESETS[key];
@@ -357,13 +360,8 @@ export function UploadView({
                           }`}
                           style={
                             active
-                              ? {
-                                  boxShadow:
-                                    "inset 0 1px 0 rgba(255,230,210,0.3), inset 0 -2px 0 rgba(60,20,5,0.3), 0 2px 0 var(--rust-deep)",
-                                }
-                              : {
-                                  boxShadow: "inset 0 1px 0 var(--bevel-light), 0 1px 0 rgba(73,56,44,0.14)",
-                                }
+                              ? { boxShadow: "inset 0 1px 0 rgba(255,230,210,0.3), inset 0 -2px 0 rgba(60,20,5,0.3), 0 2px 0 var(--rust-deep)" }
+                              : { boxShadow: "inset 0 1px 0 var(--bevel-light), 0 1px 0 rgba(73,56,44,0.14)" }
                           }
                         >
                           <div className="font-medium">{p.label}</div>
@@ -371,7 +369,43 @@ export function UploadView({
                       );
                     })}
                   </div>
-                  <p className="font-mono text-[10px] italic text-[var(--ink-muted)]">{activePreset.shortDesc}</p>
+
+                  {/* Info panel preset aktif */}
+                  <div
+                    className="rounded-[3px] border border-[var(--border-warm)] bg-[var(--ivory-deep)] px-3 py-2.5 space-y-2"
+                    style={{ boxShadow: "inset 0 1px 0 var(--bevel-light)" }}
+                  >
+                    <p className="font-mono text-[10px] italic text-[var(--charcoal)]">{activePreset.shortDesc}</p>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-[9px] text-[var(--ink-muted)]">
+                      <span>🔍 Ketajaman (blur):
+                        <strong className="ml-1 text-[var(--charcoal)]">
+                          {activePreset.id === "wedding" ? "Seimbang (0.52)" :
+                           activePreset.id === "portrait" ? "Ketat (0.52)" :
+                           activePreset.id === "event_lowlight" ? "Longgar (0.65)" :
+                           activePreset.id === "sports" ? "Sangat ketat (0.48)" :
+                           "Sangat ketat (0.48)"}
+                        </strong>
+                      </span>
+                      <span>📐 Komposisi:
+                        <strong className="ml-1 text-[var(--charcoal)]">
+                          {activePreset.compositionMode === "center" ? "Tengah" :
+                           activePreset.compositionMode === "thirds" ? "Rule of Thirds" : "Bebas"}
+                        </strong>
+                      </span>
+                      <span>💡 Eksposur:
+                        <strong className="ml-1 text-[var(--charcoal)]">
+                          {activePreset.id === "event_lowlight" ? "Sangat longgar" :
+                           activePreset.id === "sports" ? "Longgar" :
+                           activePreset.id === "architecture" ? "Ketat" : "Seimbang"}
+                        </strong>
+                      </span>
+                      <span>🔄 Burst/duplikat:
+                        <strong className="ml-1 text-[var(--charcoal)]">
+                          jarak ≤{activePreset.duplicateThreshold} bit
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
                 {/* 2 & 3. Culling Mode & Strictness */}
@@ -398,6 +432,23 @@ export function UploadView({
                         </button>
                       ))}
                     </div>
+                    {/* Penjelasan mode culling aktif */}
+                    <div className="rounded-[2px] border border-[var(--border-warm)] bg-[var(--ivory-deep)] px-2.5 py-2 font-mono text-[9px] text-[var(--ink-muted)] leading-relaxed"
+                      style={{ boxShadow: "inset 0 1px 0 var(--bevel-light)" }}>
+                      {cullingMode === "automated" ? (
+                        <>
+                          <strong className="text-[var(--rust)]">AI Otomatis:</strong> AI langsung memutuskan SIMPAN/TOLAK
+                          berdasarkan hasil scoring. Cocok untuk seleksi cepat volume besar. User bisa
+                          override manual setelahnya di Contact Sheet.
+                        </>
+                      ) : (
+                        <>
+                          <strong className="text-[var(--rust)]">AI Berbantu:</strong> AI hanya menganalisis dan
+                          memberi label (Bagus/Blur/dll) tanpa otomatis menolak foto. Semua keputusan
+                          SIMPAN/TOLAK tetap di tangan fotografer — AI sebagai asisten, bukan pengambil keputusan.
+                        </>
+                      )}
+                    </div>
                   </div>
 
                   <div className="space-y-2">
@@ -422,6 +473,29 @@ export function UploadView({
                           {lbl}
                         </button>
                       ))}
+                    </div>
+                    {/* Penjelasan keketatan aktif */}
+                    <div className="rounded-[2px] border border-[var(--border-warm)] bg-[var(--ivory-deep)] px-2.5 py-2 font-mono text-[9px] text-[var(--ink-muted)] leading-relaxed"
+                      style={{ boxShadow: "inset 0 1px 0 var(--bevel-light)" }}>
+                      {strictness === "lenient" ? (
+                        <>
+                          <strong className="text-[var(--walnut)]">Longgar (+0.08):</strong> Semua threshold dinaikkan
+                          0.08 — lebih banyak foto lolos seleksi. Cocok saat kondisi pemotretan sulit (low-light,
+                          indoor) dan lebih banyak foto diperlukan untuk dipilih manual.
+                        </>
+                      ) : strictness === "strict" ? (
+                        <>
+                          <strong className="text-[var(--walnut)]">Ketat (−0.08):</strong> Semua threshold diturunkan
+                          0.08 — hanya foto terbaik yang lolos. Cocok untuk klien premium atau publikasi di mana
+                          standar kualitas sangat tinggi.
+                        </>
+                      ) : (
+                        <>
+                          <strong className="text-[var(--walnut)]">Seimbang (±0):</strong> Threshold default sesuai
+                          preset yang dipilih. Rekomendasi untuk sebagian besar pemotretan — keseimbangan antara
+                          jumlah foto yang lolos dan kualitas hasil seleksi.
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
