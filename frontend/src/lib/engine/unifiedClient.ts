@@ -93,7 +93,7 @@ export function revokeAllObjectUrls(): void {
   origUrlCache.clear();
 }
 
-async function resolveThumbUrl(photoId: string, hasThumb: boolean): Promise<string | null> {
+export async function resolveThumbUrl(photoId: string, hasThumb: boolean): Promise<string | null> {
   if (!hasThumb) return null;
   const cached = thumbUrlCache.get(photoId);
   if (cached) return cached;

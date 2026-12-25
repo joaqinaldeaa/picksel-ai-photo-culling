@@ -37,6 +37,7 @@ import {
   getPhotoDetail,
   listPhotos,
   patchDecision,
+  resolveThumbUrl,
 } from "@/lib/engine/unifiedClient";
 import { CompareModal } from "./CompareModal";
 import { PhotoDetailModal } from "./PhotoDetailModal";
@@ -167,6 +168,26 @@ export function ReviewWorkspace({
   useEffect(() => {
     void fetchAll();
   }, [fetchAll, refreshToken]);
+
+  // Lazy-reload thumbnails that lost their object URL after page refresh (hasThumb=true but thumbUrl=null)
+  useEffect(() => {
+    if (engineMode !== "browser") return;
+    const missing = items.filter((it) => it.hasThumb && !it.thumbUrl);
+    if (missing.length === 0) return;
+    let cancelled = false;
+    void (async () => {
+      for (const item of missing) {
+        if (cancelled) break;
+        const url = await resolveThumbUrl(item.id, true);
+        if (url && !cancelled) {
+          setItems((prev) =>
+            prev.map((it) => (it.id === item.id ? { ...it, thumbUrl: url } : it))
+          );
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [items, engineMode]);
 
   // Clear cross-page/cross-filter selection so invisible off-screen IDs never mutate (Fixes Audit Bug #9)
   useEffect(() => {

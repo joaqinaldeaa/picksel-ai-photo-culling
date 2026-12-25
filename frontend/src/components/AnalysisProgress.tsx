@@ -3,10 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import {
-  CATEGORY_TEXT_COLORS,
-  GROUP_LABELS,
   type EngineMode,
-  type GroupKey,
   type ProgressResponse,
 } from "@/lib/types";
 import { getProgress } from "@/lib/engine/unifiedClient";
@@ -382,9 +379,6 @@ export function AnalysisProgress({
                     <p className="truncate font-mono text-[9px] opacity-50"
                       style={{ color: "var(--ivory-deep)" }}>
                       {t.filename}
-                    </p>
-                    <p className={`truncate font-mono text-[9px] font-bold ${CATEGORY_TEXT_COLORS[t.primaryCategory] ?? "text-[var(--brass)]"}`}>
-                      {GROUP_LABELS[t.primaryCategory as GroupKey] ?? t.primaryCategory}
                     </p>
                   </div>
                 </div>
