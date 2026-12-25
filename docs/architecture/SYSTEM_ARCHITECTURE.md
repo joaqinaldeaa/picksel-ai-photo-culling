@@ -1,124 +1,207 @@
 # Picksel — System Architecture
 
-> This document is the canonical alias for [`../architecture.md`](../architecture.md).  
-> Full content below is reproduced here for direct navigation compatibility, with additional deployment and technology stack sections.
+---
+
+## 1. Architecture Overview
+
+Picksel is a **frontend-only production deployment** backed by a local-only Python engine. The Vercel deployment serves a Next.js static site that runs all AI inference in the browser. No photo data is transmitted to any external server.
+
+```mermaid
+graph TD
+    User["Photographer's Browser"]
+
+    subgraph Vercel["Vercel Production (picksel-tau.vercel.app)"]
+        FE["Next.js 14 App Router\n(TypeScript, Tailwind CSS)"]
+        BrowserML["Browser CV Engine\n(TypeScript, 24 CV features,\nLogistic Regression JSON weights)"]
+        MediaPipe["MediaPipe Face Landmarker\n(WASM/WebGL, in-browser)"]
+        IDB["IndexedDB\n(session storage, local browser)"]
+    end
+
+    subgraph Local["User's Machine (optional)"]
+        FastAPI["FastAPI Backend\nlocalhost:8000\n(Python 3.11, NOT on Vercel)"]
+        SQLite["SQLite WAL\n(local session storage)"]
+        Ensemble["EnsembleMultiLabel\n(LR + RF + HistGB + SVM\nbest_model.joblib)"]
+    end
+
+    GitHub["GitHub\njoaqinaldeaa/picksel-ai-photo-culling"]
+    Photos["User's Photos\n(local filesystem — never uploaded)"]
+
+    User --> FE
+    FE --> BrowserML
+    FE --> MediaPipe
+    BrowserML --> IDB
+    Photos --> FE
+
+    FE -. "optional:\nfastapi mode" .-> FastAPI
+    FastAPI --> Ensemble
+    FastAPI --> SQLite
+
+    GitHub -- "auto-deploy on push" --> Vercel
+```
+
+**Key architecture constraint:** The FastAPI backend is explicitly **local-only**. It is not deployed to Vercel. The production URL `https://picksel-tau.vercel.app/` serves only the Next.js frontend with the browser-native inference engine. No backend server is involved in production.
 
 ---
 
-# Picksel — System Architecture
+## 2. Frontend Architecture
 
-## 1. System Overview (100% Local Processing)
+**Framework:** Next.js 14 (App Router)
+**Language:** TypeScript
+**Styling:** Tailwind CSS 3 + CSS custom properties (design tokens)
+**Deployment:** Vercel (static export, no server-side rendering needed)
 
-Picksel runs completely on the photographer's local machine. No photographs, thumbnails, or session metadata are ever sent to third-party servers.
+### 2.1 Route Structure
 
-```mermaid
-flowchart LR
-    U["Photographer (Browser - Indonesian UI)"] --> FE["Next.js 15 Frontend (App Router + Tailwind)"]
-    FE -->|REST API localhost:8000| API["FastAPI Backend (backend/app/main.py)"]
-    API --> DB["SQLite WAL (sessions, photos, analyses, decisions)"]
-    API --> FS["Local Storage (originals/ & thumbs/)"]
-    API --> POOL["AnalysisService (ProcessPoolExecutor)"]
-    POOL --> IO["ml/image_io.py (JPG/PNG/HEIC + EXIF)"]
-    POOL --> FEAT["ml/features.py (24 CV Features + Histogram)"]
-    POOL --> MODEL["ml/models/best_model.joblib (or RuleBasedDetector fallback)"]
+| Route | File | Description |
+|---|---|---|
+| `/` | `src/app/(marketing)/page.tsx` | Homepage: hero, 3D mascot, demo contact sheet, stats |
+| `/workspace` | `src/app/workspace/page.tsx` | Main culling studio (4-tab SPA: upload/progress/review/export) |
+| `/app` | `src/app/(app)/app/page.tsx` | Redirect to `/workspace` (legacy route) |
+| `/ethics` | `src/app/ethics/page.tsx` | Dataset provenance, AI ethics |
+| `/about` | `src/app/about/page.tsx` | Product overview |
+| `/features` | `src/app/features/page.tsx` | Full capabilities |
+| `/how-it-works` | `src/app/how-it-works/page.tsx` | Workflow walkthrough |
+
+### 2.2 Key Components
+
+```
+src/components/
+├── PickselBot.tsx          Three.js r128 3D camera mascot
+├── PickselLogo.tsx         SVG logo (dual theme: light/dark)
+├── UploadView.tsx          Pre-cull config + dropzone + session list
+├── AnalysisProgress.tsx    Live analysis stats + log stream
+├── ReviewWorkspace.tsx     Contact sheet grid + burst survey + loupe
+├── FinalSelectionView.tsx  Export panel (ZIP/CSV/XMP)
+└── SettingsDrawer.tsx      Engine mode switcher + threshold controls
 ```
 
-## 2. Data Flow
+### 2.3 Browser CV Engine
 
-```mermaid
-sequenceDiagram
-    participant User as Photographer
-    participant FE as Next.js UI
-    participant API as FastAPI
-    participant Pool as Worker Pool
-    participant DB as SQLite
+```
+src/lib/engine/
+├── scoring.ts              Feature extraction + LR inference (TypeScript)
+├── unifiedClient.ts        Unified API: browser vs FastAPI routing
+├── idb.ts                  IndexedDB session and decision storage
+└── ...
 
-    User->>FE: Drop photos / folder (500+ supported)
-    FE->>API: POST /sessions -> POST /sessions/{id}/photos (chunked)
-    API->>DB: Validate JPG/PNG/HEIC, store originals, reject corrupt files
-    FE->>API: POST /sessions/{id}/analyze
-    API->>Pool: Dispatch photos to ProcessPoolExecutor
-    loop Per photo
-        Pool->>Pool: Generate <=480px thumbnail + 24 CV features + ML probabilities
-        Pool->>DB: Save analysis, flags, Indonesian reasons & 64-bin histogram
-    end
-    FE->>API: Poll GET /sessions/{id}/progress (thumbnails stream live)
-    User->>FE: Review groups, zoom detail, compare 2 photos, override Keep/Reject
-    FE->>API: PATCH /photos/{id}/decision or POST /sessions/{id}/decisions/bulk
-    User->>FE: Adjust sensitivity sliders / composition mode ("Analisis ulang")
-    FE->>API: PUT /sessions/{id}/settings (instant re-evaluation from stored features)
-    User->>FE: Export kept photos
-    FE->>API: GET /sessions/{id}/export -> ZIP of originals + kept_photos.csv
+ml/models/
+└── browser_model_weights.json   LR weights for in-browser inference
 ```
 
-## 3. SQLite Schema (`backend/app/db.py`)
+### 2.4 Design System
 
-- `sessions(id, created_at, settings_json, status, total_photos, processed_photos, error_message)`
-- `photos(id, session_id, filename, original_path, thumb_path, width, height, file_size, created_at)`
-- `analyses(photo_id, probabilities_json, flags_json, primary_category, model_version, features_json, reasons_json, histogram_json, analyzed_at)`
-- `decisions(photo_id, status, overridden_category, updated_at)`
+**Fonts:**
+- Bungee (Google Fonts) — display headings, logo, stencil labels
+- JetBrains Mono — code, metrics, scores, shortcuts
+- Space Grotesk — body text, UI labels
 
-## 4. Machine Learning Pipeline (`ml/`)
+**CSS tokens (excerpt):**
 
-```mermaid
-flowchart TD
-    RAW["ml/data/raw/<session_id>/ (Real Photos)"] --> LH["ml/label_helper.py (Manual Labeling UI)"]
-    LH --> CSV["ml/data/labels.csv"]
-    CSV --> SYN["ml/generate_synthetic.py (Gaussian/Motion Blur, Over/Under, Off-Center, Noise/JPEG, Combos)"]
-    SYN --> CSV
-    CSV --> SPLIT["ml/split_dataset.py (Session-Grouped, Real-Only Test & Val)"]
-    SPLIT --> REP["ml/dataset_report.py -> ml/reports/dataset_summary.md"]
-    SPLIT --> TRAIN["ml/train.py (Baseline vs Random Forest vs SVM + Optional MobileNetV2)"]
-    TRAIN --> BEST["ml/models/best_model.joblib"]
-    BEST --> EVAL["ml/evaluate.py (Held-Out Real Test CSV + PNG Confusion Matrices)"]
-    BEST --> ETH["ml/ethics_eval.py (Lighting & Face Subgroup Analysis -> docs/evaluation_for_report.md)"]
+```css
+--ivory:         #F5F0E8;   /* page background */
+--charcoal:      #1E1C18;   /* primary text */
+--rust:          #B9633C;   /* primary CTA, active state */
+--brass:         #C8A84A;   /* accents, metric values */
+--teal:          #4D917E;   /* status indicators, keep verdict */
+--walnut:        #6B4E35;   /* panels, secondary actions */
 ```
 
-## 5. Hard Engineering & Ethical Guarantees
+**Themes:** Light (ivory paper — homepage, upload) and Dark (darkroom CRT — analysis, review)
 
-1. **User Always Wins**: `effectiveCategory = decisions.overridden_category ?? analyses.primary_category`; `decisions.status` (`keep` / `reject` / `undecided`) is never overwritten by re-analysis.
-2. **Non-Destructive**: Original photos under `backend/storage/<session>/originals/` are never edited or deleted; `reject` only sets a SQLite status flag.
-3. **Zero Leakage**: `split_dataset.py` enforces real-only test/val sets, zero `session_id` overlap, and automatic exclusion of synthetic variants derived from `val`/`test` parents.
-4. **Honest Metrics**: No metrics are hardcoded anywhere; all tables and charts in `ml/reports/` and `docs/evaluation_for_report.md` are computed live from real data.
+---
+
+## 3. Backend Architecture (Local Only)
+
+**Framework:** FastAPI 0.111
+**Language:** Python 3.11
+**Database:** SQLite (WAL mode)
+**Port:** localhost:8000
+
+The FastAPI backend loads the full 4-model ensemble (`best_model.joblib`) on startup. It provides REST endpoints for session creation, photo ingestion, analysis, decision recording, and export.
+
+**This backend is NOT deployed to Vercel.** Users who want ensemble inference must run it locally:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+```
+
+The frontend automatically detects whether the FastAPI backend is reachable and shows an engine status indicator.
+
+---
+
+## 4. AI Model Artifacts
+
+| File | Location | Used By | Description |
+|---|---|---|---|
+| `browser_model_weights.json` | `ml/models/` | Browser engine | LR weights: 5 label classifiers × 24 features |
+| `best_model.joblib` | `ml/models/` | FastAPI engine | EnsembleMultiLabel (LR+RF+HistGB+SVM) |
+| `logistic_regression.joblib` | `ml/models/` | Standalone reference | LR model only |
+| `random_forest.joblib` | `ml/models/` | Standalone reference | RF model |
+| `hist_gradient_boosting.joblib` | `ml/models/` | Standalone reference | HistGB model |
+| `svm_rbf.joblib` | `ml/models/` | Standalone reference | SVM RBF model |
+| `evaluation_report.json` | `ml/models/` | Model metadata API | 2k pilot run metrics (see training report) |
+| `training_config.json` | `ml/models/` | Reproducibility | Training hyperparameters |
+| `feature_schema.json` | `ml/models/` | Type safety | Feature names, types, ranges |
+
+**`.gitignore` coverage:** `.joblib`, `.pt`, `.pth` files and raw dataset CSVs are excluded from git tracking. Only the JSON weight files required for browser inference are tracked.
+
+---
+
+## 5. Database / Persistence
+
+| Engine | Storage | Scope |
+|---|---|---|
+| Browser ML | IndexedDB (browser) | Local to the user's browser profile |
+| FastAPI ML | SQLite WAL (`backend/picksel.db`) | Local to the user's machine |
+
+Sessions, photo metadata, 24 CV scores, verdicts, star ratings, and color labels are all stored locally. Nothing is transmitted to external services.
 
 ---
 
 ## 6. Deployment Architecture
 
-Picksel's production deployment is entirely frontend-only on Vercel:
-
-- **GitHub Repository:** `joaqinaldeaa/picksel-ai-photo-culling`
-- **Production Branch:** `main`
-- **Vercel Project:** `picksel-tau.vercel.app`
-- **Build Command:** `cd frontend && npm run build`
-- **Framework:** Next.js 14 (App Router)
-
 ```mermaid
-flowchart LR
-    DEV["Developer\nLocal Machine"] -->|git push origin main| GH["GitHub\njoaqinaldeaa/picksel-ai-photo-culling"]
-    GH -->|Vercel Git Integration\nauto-trigger on push| VB["Vercel Build\nnext build"]
-    VB -->|Build Passes| PROD["Production Deployment\nhttps://picksel-tau.vercel.app"]
-    PROD --> USER["Photographer\nBrowser"]
+graph LR
+    Dev["Developer Machine\n(git commit)"]
+    GitHub["GitHub main branch\njoaqinaldeaa/picksel-ai-photo-culling"]
+    Vercel["Vercel Build\n(Next.js static)"]
+    CDN["Vercel Edge CDN\npicksel-tau.vercel.app"]
+    Browser["User Browser\n(all inference happens here)"]
+
+    Dev -- "git push" --> GitHub
+    GitHub -- "webhook (auto)" --> Vercel
+    Vercel -- "build + deploy" --> CDN
+    CDN --> Browser
+    Browser -- "loads JSON weights\nfrom same CDN" --> Browser
 ```
 
-**Important distinction:**
-- **Vercel deployment** hosts ONLY the Next.js frontend. All browser-side ML inference runs in the user's browser.
-- **FastAPI backend** (`backend/`) is a local development tool. It is NOT deployed to Vercel and NOT available on the production URL.
-- When users open `picksel-tau.vercel.app`, they use the **Browser CV Engine** (Logistic Regression JSON weights loaded in-browser via `frontend/src/lib/engine/scoring.ts`).
-- The FastAPI Python backend is available for local power users who run `uvicorn backend.app.main:app` on their own machine.
+**CI/CD:** Every push to `main` automatically triggers a Vercel build via GitHub webhook. No manual deployment step is required.
+
+**Build command:** `next build` (from `frontend/` directory)
+**Output:** Static HTML/CSS/JS with no server-side functions
+
+---
 
 ## 7. Technology Stack Summary
 
-| Layer | Technology | Version | Purpose |
+| Layer | Technology | Version | License |
 |---|---|---|---|
-| Frontend Framework | Next.js | 14 (App Router) | Multi-page SSR + client-side app |
-| UI Styling | Tailwind CSS | 3.x | Utility-first responsive design |
-| Typography | Bungee, JetBrains Mono, Space Grotesk | via next/font | Retro-Futuristic Atomic Age identity |
-| Browser ML Inference | Custom TypeScript engine | — | LR JSON weights, Laplacian + Tenengrad scoring |
-| Face Detection | MediaPipe Face Landmarker | Google AI Edge | Closed-eyes detection, Key-Face crop |
-| 3D Mascot | Three.js | r128 | PickselBot interactive camera model |
-| Python Backend (local) | FastAPI | 0.111 | Full ensemble ML inference, file serving |
-| ML Training | scikit-learn | 1.4 | LR, RF, HistGB, SVM, Ensemble |
-| Database (local) | SQLite WAL | — | Sessions, photos, analyses, decisions |
-| Deployment | Vercel | — | Frontend-only production hosting |
-| Source Control | GitHub | — | `joaqinaldeaa/picksel-ai-photo-culling` |
+| Frontend framework | Next.js (App Router) | 14 | MIT |
+| Styling | Tailwind CSS | 3 | MIT |
+| Language | TypeScript | 5 | Apache 2.0 |
+| 3D engine | Three.js | r128 | MIT |
+| Face detection | MediaPipe Face Landmarker | Google AI Edge | Apache 2.0 |
+| Font: display | Bungee | — | OFL |
+| Font: mono | JetBrains Mono | — | OFL |
+| Font: body | Space Grotesk | — | OFL |
+| Backend framework | FastAPI | 0.111 | MIT |
+| ML runtime | scikit-learn | 1.4 | BSD 3-Clause |
+| Database (local) | SQLite WAL | — | Public Domain |
+| Deployment | Vercel | — | — |
+| Source control | GitHub | — | — |
+| Training dataset | KonIQ-10k | — | CC-BY 4.0 |
+
+---
+
+*Deployment URL: https://picksel-tau.vercel.app/ — Repository: https://github.com/joaqinaldeaa/picksel-ai-photo-culling*

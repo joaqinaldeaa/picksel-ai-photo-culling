@@ -1,10 +1,24 @@
 # Picksel — AI-Assisted Photo Culling for Photographers
 
-> **Live Web App (Vercel):** https://picksel-tau.vercel.app/
-> **Verified Dataset, Training & Algorithm Report:** [docs/reports/DATASET_TRAINING_ALGORITHM_REPORT.md](docs/reports/DATASET_TRAINING_ALGORITHM_REPORT.md)
-> **UI/UX Design Process (Lo-Fi → Hi-Fi):** [docs/design/UI_UX_DESIGN_PROCESS.md](docs/design/UI_UX_DESIGN_PROCESS.md)
-> **AI Algorithm Flow & Technical Spec:** [docs/technical/AI_ALGORITHM_FLOW.md](docs/technical/AI_ALGORITHM_FLOW.md)
-> **System Architecture:** [docs/architecture/SYSTEM_ARCHITECTURE.md](docs/architecture/SYSTEM_ARCHITECTURE.md)
+## Project Resources
+
+**Live Web App (Vercel):**
+[Open Picksel Live Web App](https://picksel-tau.vercel.app/)
+
+**Google Colab — AI Training Notebook:**
+[Open Original Training Notebook](https://colab.research.google.com/drive/12Q553DNadwHNBM_4hMfrsBGzrZP9i-1q?usp=sharing)
+
+**Verified Dataset, Training & Algorithm Report:**
+[Read Dataset, Training & Algorithm Report](docs/reports/DATASET_TRAINING_ALGORITHM_REPORT.md)
+
+**UI/UX Design Process (Lo-Fi → Hi-Fi):**
+[View UI/UX Design Process](docs/design/UI_UX_DESIGN_PROCESS.md)
+
+**AI Algorithm Flow & Technical Spec:**
+[Read AI Algorithm Flow](docs/technical/AI_ALGORITHM_FLOW.md)
+
+**System Architecture:**
+[View System Architecture](docs/architecture/SYSTEM_ARCHITECTURE.md)
 
 Picksel is a 100% local, professional-grade AI-assisted photo culling web application built for professional photographers to complete first-pass selection faster while reducing decision fatigue and preserving full creative control.
 
@@ -161,7 +175,7 @@ Open **`http://localhost:3000`**.
 
 ## Reproducing the Full Training Run (10.073 Photos)
 
-1. Open [`ml/notebooks/picksel_ai_training_collab.ipynb`](ml/notebooks/picksel_ai_training_collab.ipynb) in Google Colab ([direct link](https://colab.research.google.com/drive/12Q553DNadwHNBM_4hMfrsBGzrZP9i-1q)).
+1. Open the notebook in Google Colab: [https://colab.research.google.com/drive/12Q553DNadwHNBM_4hMfrsBGzrZP9i-1q?usp=sharing](https://colab.research.google.com/drive/12Q553DNadwHNBM_4hMfrsBGzrZP9i-1q?usp=sharing) — or open [`ml/notebooks/picksel_ai_training_collab.ipynb`](ml/notebooks/picksel_ai_training_collab.ipynb) directly from this repository.
 2. **Runtime → Run all**. Expected runtime: ±4–5 hours. Interrupted runs resume cleanly.
 
 All final numbers below come from exactly this run:
